@@ -555,6 +555,8 @@ function showEarlyExitEditor(student) {
 }
 
 async function recordEarlyExit(student) {
+  const previousRecord = attendanceRecords.find((record) => record.course_id === activeCourseId && record.student_id === student.id) || null;
+  const previousDraft = sessionDrafts.get(student.id) ? { ...sessionDrafts.get(student.id) } : null;
   const modules = document.querySelector('#completed-modules').value;
   const reason = document.querySelector('#early-exit-reason').value;
   const note = document.querySelector('#early-exit-note').value.trim();
@@ -565,7 +567,7 @@ async function recordEarlyExit(student) {
   ].filter(Boolean).join(' · ');
   const notes = `Salida anticipada · ${modules} módulo${modules === '1' ? '' : 's'} computado${modules === '1' ? '' : 's'} · ${reason}${followup ? ` · ${followup}` : ''}${note ? ` · ${note}` : ''}`;
   if (pendingStudent?.id === student.id) {
-    if (!(await savePendingStudent('present', notes))) return;
+    if (!(await savePendingStudent('present', notes, true))) return;
   } else {
     try {
       await apiFetch('/attendance', { method: 'POST', body: JSON.stringify({ courseId: activeCourseId, studentId: student.id, status: 'present', notes }) });
@@ -578,11 +580,11 @@ async function recordEarlyExit(student) {
   sessionDrafts.set(student.id, { ...(sessionDrafts.get(student.id) || {}), status: 'present', notes, computedModules: Number(modules), earlyExit: true });
   renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
   document.querySelector('.student-preview .preview-card-body')?.insertAdjacentHTML('beforeend', `<div class="attendance-message">Salida anticipada registrada: ${modules} módulo${modules === '1' ? '' : 's'} computado${modules === '1' ? '' : 's'}. El lector sigue activo.</div>`);
-    showToast(`Cambios guardados: ${student.full_name} quedó como retiro anticipado (${formatModuleValue(modules)} módulo${Number(modules) === 1 ? '' : 's'}).`, null, 'warning');
+  showToast(`Cambios guardados: ${student.full_name} quedó como retiro anticipado (${formatModuleValue(modules)} módulo${Number(modules) === 1 ? '' : 's'}).`, () => restoreAttendanceChange(student, previousRecord, previousDraft), 'warning');
   document.querySelector('#reader-input').focus();
 }
 
-async function savePendingStudent(forceStatus = null, forceNotes = null) {
+async function savePendingStudent(forceStatus = null, forceNotes = null, suppressToast = false) {
   if (!pendingStudent) return true;
   const status = forceStatus || document.querySelector('#preview-status')?.value || 'present';
   const notes = forceNotes || document.querySelector('#preview-notes')?.value || null;
@@ -601,7 +603,8 @@ async function savePendingStudent(forceStatus = null, forceNotes = null) {
     pendingExistingStudent = false;
     const statusLabels = { present: 'presente', late: 'tardanza', absent: 'ausente', excused: 'justificada' };
     const action = wasEditing || forceStatus ? 'Cambios guardados' : 'Registro guardado';
-    if (wasEditing || forceStatus) {
+    renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
+    if (!suppressToast && (wasEditing || forceStatus)) {
       showToast(`${action}: ${studentToSave.full_name} quedó como ${statusLabels[status] || status}, ${formatModuleValue(computedModules)} módulo${computedModules === 1 ? '' : 's'}.`, () => restoreAttendanceChange(studentToSave, previousRecord, previousDraft), 'warning');
     }
     return true;

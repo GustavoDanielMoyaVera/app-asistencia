@@ -82,11 +82,11 @@ function dismissToast() {
   if (undoTimer) window.clearTimeout(undoTimer);
   undoTimer = null;
   undoAction = null;
-  toast.classList.remove('show');
+    toast.classList.remove('show', 'toast-warning');
   toast.innerHTML = '';
 }
 
-function showToast(message, undoCallback = null) {
+  function showToast(message, undoCallback = null, tone = 'normal') {
   if (undoTimer) window.clearTimeout(undoTimer);
   undoAction = undoCallback;
   toast.innerHTML = '';
@@ -105,7 +105,9 @@ function showToast(message, undoCallback = null) {
     });
     toast.appendChild(button);
   }
-  toast.classList.add('show');
+    toast.classList.remove('toast-warning');
+    if (tone === 'warning') toast.classList.add('toast-warning');
+    toast.classList.add('show');
   undoTimer = window.setTimeout(() => dismissToast(), undoCallback ? 7000 : 3600);
 }
 
@@ -541,7 +543,7 @@ function showDuplicateOptions(student) {
   article.querySelector('.preview-banner').innerHTML = '<span class="preview-banner-icon">×</span><strong>REGISTRO DUPLICADO</strong>';
   article.querySelector('.preview-actions').insertAdjacentHTML('beforebegin', `<div class="duplicate-alert" id="duplicate-alert"><strong>Doble lectura detectada</strong><span>${student.full_name} ya fue cargado en esta toma.</span><div><button class="secondary-button" id="ignore-duplicate" type="button">Omitir</button><button class="cancel-button" id="early-exit" type="button">Registrar salida anticipada</button></div></div>`);
   scrollToAttendanceArea();
-  document.querySelector('#ignore-duplicate').addEventListener('click', () => { renderStudentPreview(student, baseState); document.querySelector('#reader-input').focus(); });
+  document.querySelector('#ignore-duplicate').addEventListener('click', () => { showToast(`Lectura omitida: ${student.full_name}. No se modificó su asistencia.`, null, 'warning'); renderStudentPreview(student, baseState); document.querySelector('#reader-input').focus(); });
   document.querySelector('#early-exit').addEventListener('click', () => showEarlyExitEditor(student));
 }
 
@@ -576,7 +578,7 @@ async function recordEarlyExit(student) {
   sessionDrafts.set(student.id, { ...(sessionDrafts.get(student.id) || {}), status: 'present', notes, computedModules: Number(modules), earlyExit: true });
   renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
   document.querySelector('.student-preview .preview-card-body')?.insertAdjacentHTML('beforeend', `<div class="attendance-message">Salida anticipada registrada: ${modules} módulo${modules === '1' ? '' : 's'} computado${modules === '1' ? '' : 's'}. El lector sigue activo.</div>`);
-  showToast(`Cambios guardados: ${student.full_name} quedó como retiro anticipado (${formatModuleValue(modules)} módulo${Number(modules) === 1 ? '' : 's'}).`);
+    showToast(`Cambios guardados: ${student.full_name} quedó como retiro anticipado (${formatModuleValue(modules)} módulo${Number(modules) === 1 ? '' : 's'}).`, null, 'warning');
   document.querySelector('#reader-input').focus();
 }
 
@@ -599,7 +601,7 @@ async function savePendingStudent(forceStatus = null, forceNotes = null) {
     pendingExistingStudent = false;
     const statusLabels = { present: 'presente', late: 'tardanza', absent: 'ausente', excused: 'justificada' };
     const action = wasEditing || forceStatus ? 'Cambios guardados' : 'Registro guardado';
-    showToast(`${action}: ${studentToSave.full_name} quedó como ${statusLabels[status] || status}, ${formatModuleValue(computedModules)} módulo${computedModules === 1 ? '' : 's'}.`, () => restoreAttendanceChange(studentToSave, previousRecord, previousDraft));
+  showToast(`${action}: ${studentToSave.full_name} quedó como ${statusLabels[status] || status}, ${formatModuleValue(computedModules)} módulo${computedModules === 1 ? '' : 's'}.`, () => restoreAttendanceChange(studentToSave, previousRecord, previousDraft), wasEditing || forceStatus ? 'warning' : 'normal');
     return true;
   } catch (error) { showToast(error.message); return false; }
 }
@@ -636,7 +638,7 @@ async function deleteStudentFromSession(student) {
     renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
     document.querySelector('#student-preview').innerHTML = '';
     document.querySelector('#reader-input').focus();
-    showToast(`Registro eliminado: ${student.full_name}. Podés volver a escanearlo.`, async () => {
+  showToast(`Registro eliminado: ${student.full_name}. Podés volver a escanearlo.`, async () => {
       try {
         if (previousRecord) await apiFetch('/attendance', { method: 'POST', body: JSON.stringify({ courseId: activeCourseId, studentId: student.id, status: previousRecord.status, notes: previousRecord.notes || null }) });
         if (attendanceSessionId && previousDraft) await recordSessionEvent(student.id, 'manual_adjustment', { physicalStatus: previousDraft.status || previousRecord?.status || 'present', computedModules: previousDraft.computedModules || sessionModuleCount, notes: previousDraft.notes || previousRecord?.notes || null });
@@ -646,7 +648,7 @@ async function deleteStudentFromSession(student) {
         renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
         showToast(`Acción deshecha: se restauró el registro de ${student.full_name}.`);
       } catch (error) { showToast(`No se pudo deshacer: ${error.message}`); }
-    });
+  }, 'warning');
   } catch (error) { showToast(error.message); }
 }
 

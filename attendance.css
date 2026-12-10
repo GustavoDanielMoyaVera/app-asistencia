@@ -78,6 +78,8 @@
 .early-exit-actions { display: flex !important; grid-column: 1 / -1; justify-content: flex-end; gap: 8px; }
 .toast{display:flex;align-items:center;gap:14px;z-index:20;padding:12px 14px}
 .toast-undo{border:1px solid #fff8;background:#fff;color:#4043a4;border-radius:6px;padding:6px 9px;font:700 11px Inter;cursor:pointer;white-space:nowrap}
+.toast.toast-warning{background:#dc2317;box-shadow:0 8px 25px #dc231755}
+.toast.toast-warning .toast-undo{color:#dc2317}
 .attendance-log-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; color: #20235c; }
 .attendance-filters { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
 .attendance-filters label { display: grid; gap: 4px; }

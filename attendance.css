@@ -83,6 +83,12 @@
 .attendance-filters label { display: grid; gap: 4px; }
 .topic-tags { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
 .topic-tag { display: inline-flex; align-items: center; padding: 6px 10px; border-radius: 18px; background: #e7e7fa; color: #4043a4; font-size: 11px; font-weight: 700; }
+.topic-entry-row { display: flex; gap: 8px; align-items: center; }
+.topic-entry-row input { flex: 1; min-width: 0; }
+.program-topic-picker { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 9px; padding: 10px; border-radius: 9px; background: #f6f6fc; }
+.program-topic-picker input, .program-topic-picker select { border: 1px solid #d9daf0; border-radius: 7px; padding: 8px 9px; background: #fff; color: #20235c; font: 11px Inter; }
+.program-topic-picker select { grid-column: 1 / -1; width: 100%; }
+.program-topic-picker button { grid-column: 2; }
 .program-editor { margin: 0 0 12px; padding: 13px 16px; border: 1px solid #dfe1f4; border-radius: 12px; background: #fff; color: #20235c; }
 .program-editor input, .program-editor textarea { display: block; width: 100%; margin-bottom: 8px; border: 1px solid #d9daf0; border-radius: 7px; padding: 9px 10px; background: #fff; color: #20235c; font: 11px Inter; }
 .program-editor textarea { min-height: 58px; resize: vertical; }

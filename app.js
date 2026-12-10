@@ -18,6 +18,8 @@ let courseMaterials = [];
 let sessionMaterialIds = new Set();
 let courseProgram = { program: null, topics: [] };
 let sessionTopics = [];
+let undoTimer = null;
+let undoAction = null;
 
 function formatModuleValue(value) {
   const number = Number(value || 0);
@@ -78,10 +80,35 @@ async function apiFetch(path, options = {}) {
   return data;
 }
 
-function showToast(message) {
-  toast.textContent = message;
+function dismissToast() {
+  if (undoTimer) window.clearTimeout(undoTimer);
+  undoTimer = null;
+  undoAction = null;
+  toast.classList.remove('show');
+  toast.innerHTML = '';
+}
+
+function showToast(message, undoCallback = null) {
+  if (undoTimer) window.clearTimeout(undoTimer);
+  undoAction = undoCallback;
+  toast.innerHTML = '';
+  const text = document.createElement('span');
+  text.textContent = message;
+  toast.appendChild(text);
+  if (undoCallback) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'toast-undo';
+    button.textContent = 'Deshacer';
+    button.addEventListener('click', async () => {
+      const action = undoAction;
+      dismissToast();
+      if (action) await action();
+    });
+    toast.appendChild(button);
+  }
   toast.classList.add('show');
-  window.setTimeout(() => toast.classList.remove('show'), 3600);
+  undoTimer = window.setTimeout(() => dismissToast(), undoCallback ? 7000 : 3600);
 }
 
 function initials(name) {
@@ -424,6 +451,7 @@ function scrollToAttendanceArea() {
 
 async function processStudentEntry() {
   const input = document.querySelector('#reader-input');
+  dismissToast();
   if (document.querySelector('#duplicate-alert')) { showToast('Elegí una opción para resolver la doble lectura.'); return; }
   const selected = findStudent(input.value);
   if (!selected) { showToast('No encontré ese alumno. Probá con 001 o el nombre completo.'); input.select(); return; }
@@ -552,6 +580,8 @@ async function savePendingStudent(forceStatus = null, forceNotes = null) {
   const computedModules = Number(document.querySelector('#preview-modules')?.value || sessionModuleCount);
   const studentToSave = pendingStudent;
   const wasEditing = pendingExistingStudent;
+  const previousRecord = attendanceRecords.find((record) => record.course_id === activeCourseId && record.student_id === studentToSave.id) || null;
+  const previousDraft = sessionDrafts.get(studentToSave.id) ? { ...sessionDrafts.get(studentToSave.id) } : null;
   try {
     await apiFetch('/attendance', { method: 'POST', body: JSON.stringify({ courseId: activeCourseId, studentId: studentToSave.id, status, notes }) });
     if (!(await recordSessionEvent(studentToSave.id, pendingExistingStudent || forceStatus ? 'manual_adjustment' : 'entry', { physicalStatus: status, computedModules, notes }))) return false;
@@ -562,12 +592,34 @@ async function savePendingStudent(forceStatus = null, forceNotes = null) {
     pendingExistingStudent = false;
     const statusLabels = { present: 'presente', late: 'tardanza', absent: 'ausente', excused: 'justificada' };
     const action = wasEditing || forceStatus ? 'Cambios guardados' : 'Registro guardado';
-    showToast(`${action}: ${studentToSave.full_name} quedó como ${statusLabels[status] || status}, ${formatModuleValue(computedModules)} módulo${computedModules === 1 ? '' : 's'}.`);
+    showToast(`${action}: ${studentToSave.full_name} quedó como ${statusLabels[status] || status}, ${formatModuleValue(computedModules)} módulo${computedModules === 1 ? '' : 's'}.`, () => restoreAttendanceChange(studentToSave, previousRecord, previousDraft));
     return true;
   } catch (error) { showToast(error.message); return false; }
 }
 
+async function restoreAttendanceChange(student, previousRecord, previousDraft) {
+  try {
+    if (previousRecord) {
+      await apiFetch('/attendance', { method: 'POST', body: JSON.stringify({ courseId: activeCourseId, studentId: student.id, status: previousRecord.status, notes: previousRecord.notes || null }) });
+      attendanceRecords = attendanceRecords.filter((record) => !(record.course_id === activeCourseId && record.student_id === student.id));
+      attendanceRecords.push(previousRecord);
+      if (attendanceSessionId && previousDraft) await recordSessionEvent(student.id, 'manual_adjustment', { physicalStatus: previousDraft.status || previousRecord.status, computedModules: previousDraft.computedModules || sessionModuleCount, notes: previousDraft.notes || previousRecord.notes || null });
+      if (previousDraft) sessionDrafts.set(student.id, previousDraft);
+    } else {
+      if (attendanceSessionId) await apiFetch(`/attendance-sessions/${attendanceSessionId}/students/${student.id}`, { method: 'DELETE' });
+      attendanceRecords = attendanceRecords.filter((record) => !(record.course_id === activeCourseId && record.student_id === student.id));
+      sessionDrafts.delete(student.id);
+      sessionStudents = sessionStudents.filter((item) => item.id !== student.id);
+    }
+    renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
+    showToast(`Acción deshecha: ${student.full_name} volvió a su estado anterior.`);
+  } catch (error) { showToast(`No se pudo deshacer: ${error.message}`); }
+}
+
 async function deleteStudentFromSession(student) {
+  const previousRecord = attendanceRecords.find((record) => record.course_id === activeCourseId && record.student_id === student.id) || null;
+  const previousDraft = sessionDrafts.get(student.id) ? { ...sessionDrafts.get(student.id) } : null;
+  const wasInSession = sessionStudents.some((item) => item.id === student.id);
   try {
     if (attendanceSessionId) await apiFetch(`/attendance-sessions/${attendanceSessionId}/students/${student.id}`, { method: 'DELETE' });
     attendanceRecords = attendanceRecords.filter((record) => !(record.course_id === activeCourseId && record.student_id === student.id));
@@ -577,7 +629,17 @@ async function deleteStudentFromSession(student) {
     renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
     document.querySelector('#student-preview').innerHTML = '';
     document.querySelector('#reader-input').focus();
-    showToast(`Registro eliminado: ${student.full_name}. Podés volver a escanearlo.`);
+    showToast(`Registro eliminado: ${student.full_name}. Podés volver a escanearlo.`, async () => {
+      try {
+        if (previousRecord) await apiFetch('/attendance', { method: 'POST', body: JSON.stringify({ courseId: activeCourseId, studentId: student.id, status: previousRecord.status, notes: previousRecord.notes || null }) });
+        if (attendanceSessionId && previousDraft) await recordSessionEvent(student.id, 'manual_adjustment', { physicalStatus: previousDraft.status || previousRecord?.status || 'present', computedModules: previousDraft.computedModules || sessionModuleCount, notes: previousDraft.notes || previousRecord?.notes || null });
+        if (previousRecord) attendanceRecords.push(previousRecord);
+        if (previousDraft) sessionDrafts.set(student.id, previousDraft);
+        if (wasInSession && !sessionStudents.some((item) => item.id === student.id)) sessionStudents.push(student);
+        renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
+        showToast(`Acción deshecha: se restauró el registro de ${student.full_name}.`);
+      } catch (error) { showToast(`No se pudo deshacer: ${error.message}`); }
+    });
   } catch (error) { showToast(error.message); }
 }
 

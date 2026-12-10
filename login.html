@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ingresar | App Asistencia FACDEF</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      .login-page{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(135deg,#4043a4 0%,#4043a4 50%,#f8f8fb 50%)}
+      .login-card{width:min(430px,100%);background:#fff;border-radius:18px;padding:38px;box-shadow:0 20px 55px #20235c35}.login-brand{text-align:center;margin-bottom:30px}.login-brand img{width:76px;height:76px;object-fit:contain;border-radius:12px}.login-brand h1{font-size:21px;margin:14px 0 5px}.login-brand p{color:#70739a;font-size:12px;margin:0}.login-form{display:grid;gap:17px}.login-form label{display:grid;gap:7px;color:#20235c;font-size:12px;font-weight:600}.login-form input{border:1px solid #e2e3ef;border-radius:8px;padding:13px;font:14px Inter;color:#20235c;outline:0}.login-form input:focus{border-color:#4043a4;box-shadow:0 0 0 3px #4043a41c}.login-submit{border:0;background:#dc2317;color:#fff;border-radius:8px;padding:14px;font:700 13px Inter;cursor:pointer;margin-top:4px}.login-error{display:none;background:#fff0ed;color:#b42318;padding:10px;border-radius:7px;font-size:11px}.login-error.show{display:block}.login-footer{text-align:center;color:#9698b3;font-size:10px;margin:24px 0 0}
+    </style>
+  </head>
+  <body><main class="login-page"><section class="login-card"><div class="login-brand"><img src="assets/facdef-logo.jpeg" alt="Escudo FACDEF" /><h1>App Asistencia</h1><p>Facultad de Ciencias de la Actividad Física y el Deporte</p></div><form class="login-form" id="login-form"><label>Correo electrónico<input name="email" type="email" placeholder="tu.correo@facdef.edu.ar" required /></label><label>Contraseña<input name="password" type="password" placeholder="Ingresá tu contraseña" required /></label><div class="login-error" id="login-error"></div><button class="login-submit" type="submit">Ingresar</button></form><p class="login-footer">Sistema institucional de gestión académica</p></section></main><script src="login.js"></script></body>
+</html>

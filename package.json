@@ -1,0 +1,20 @@
+{
+  "name": "app-asistencia-facdef",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Panel de asistencia académica para FACDEF",
+  "type": "module",
+  "scripts": {
+    "start": "node backend/server.js",
+    "start:static": "node server.js",
+    "start:api": "node backend/server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.14.3"
+  }
+}

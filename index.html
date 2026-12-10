@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>App Asistencia | FACDEF</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="attendance.css" />
+    <link rel="stylesheet" href="priority.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand"><img class="facdef-logo" src="assets/facdef-logo.jpeg" alt="Escudo de la FACDEF" /><div><strong>App Asistencia</strong><span>FACDEF</span></div></div>
+        <nav class="main-nav" aria-label="Navegación principal">
+          <button class="nav-item active" data-section="dashboard"><span>▦</span>Inicio</button>
+          <button class="nav-item" data-section="attendance"><span>✓</span>Asistencia</button>
+          <button class="nav-item" data-section="courses"><span>▤</span>Cursos</button>
+          <button class="nav-item" data-section="reports"><span>↗</span>Reportes</button>
+          <button class="nav-item" data-section="student-view"><span>◎</span>Vista alumno</button>
+        </nav>
+        <div class="sidebar-footer"><div class="help-icon">?</div><div><strong>¿Necesitás ayuda?</strong><span>Centro de soporte</span></div></div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar"><button class="menu-toggle" aria-label="Abrir menú">☰</button><div class="breadcrumb">FACDEF <span>/</span> Gestión académica</div><div class="top-actions"><button class="icon-button" aria-label="Notificaciones">♧<i></i></button><div class="profile"><div class="avatar">GM</div><div><strong>Gustavo Moya</strong><span>Administrador</span></div><span class="chevron">⌄</span></div></div></header>
+
+        <section class="page" id="dashboard">
+          <div class="page-heading"><div><p class="eyebrow">Cátedra de Entrenamiento · Cuarto año</p><h1>Buenos días, Gustavo <span>👋</span></h1><p class="muted">Resumen de asistencia de la única comisión.</p></div><button class="primary-button attendance-cta" id="new-record"><span>✓</span> Tomar asistencia</button></div>
+          <div class="stats-grid">
+            <article class="stat-card"><div class="stat-icon blue">◉</div><div><span>Asistencia de hoy</span><strong id="stat-attendance">—</strong><small class="neutral">Entrenamiento</small></div></article>
+            <article class="stat-card"><div class="stat-icon green">✓</div><div><span>Presentes</span><strong id="stat-present">—</strong><small class="neutral">De 100 alumnos</small></div></article>
+            <article class="stat-card"><div class="stat-icon orange">◷</div><div><span>Ausentes</span><strong id="stat-absent">—</strong><small class="neutral">Registro de hoy</small></div></article>
+            <article class="stat-card"><div class="stat-icon purple">▥</div><div><span>Módulos semanales</span><strong id="stat-modules">—</strong><small class="neutral">Lunes + viernes</small></div></article>
+          </div>
+          <div class="content-grid"><article class="panel chart-panel"><div class="panel-heading"><div><h2>Asistencia semanal</h2><p class="muted">Porcentaje de presentismo general</p></div><select aria-label="Período"><option>Últimos 7 días</option><option>Este mes</option></select></div><div class="chart"><div class="y-labels"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div><div class="chart-area"><div class="grid-lines"></div><svg viewBox="0 0 700 220" preserveAspectRatio="none" aria-label="Gráfico de asistencia"><defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f5ee8" stop-opacity=".28"/><stop offset="1" stop-color="#4f5ee8" stop-opacity="0"/></linearGradient></defs><path d="M0 104 C48 96 62 112 105 92 S170 78 210 91 S270 69 315 76 S370 96 420 64 S475 78 525 54 S585 71 630 38 S678 51 700 25 L700 220 L0 220 Z" fill="url(#fill)"/><path d="M0 104 C48 96 62 112 105 92 S170 78 210 91 S270 69 315 76 S370 96 420 64 S475 78 525 54 S585 71 630 38 S678 51 700 25" fill="none" stroke="#4f5ee8" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div class="x-labels"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div></div></div></article><article class="panel activity-panel"><div class="panel-heading"><div><h2>Actividad reciente</h2><p class="muted">Últimas actualizaciones</p></div><button class="text-button">Ver todo</button></div><div class="activity-list"><div class="activity"><div class="activity-dot green">✓</div><div><strong>Asistencia registrada</strong><p>1.º A - Matemática</p></div><time>09:42</time></div><div class="activity"><div class="activity-dot blue">↗</div><div><strong>Reporte generado</strong><p>Asistencia mensual - Noviembre</p></div><time>08:15</time></div><div class="activity"><div class="activity-dot orange">!</div><div><strong>Inasistencia justificada</strong><p>Lucía Fernández - 2.º B</p></div><time>Ayer</time></div><div class="activity"><div class="activity-dot purple">+</div><div><strong>Nuevo curso creado</strong><p>3.º C - Turno mañana</p></div><time>Ayer</time></div></div></article></div>
+          <article class="panel table-panel"><div class="panel-heading"><div><h2>Resumen por curso</h2><p class="muted">Estado de asistencia de hoy</p></div><button class="text-button">Ver todos los cursos →</button></div><div class="table-wrap"><table><thead><tr><th>Curso</th><th>Docente</th><th>Presentes</th><th>Ausentes</th><th>Presentismo</th><th>Estado</th></tr></thead><tbody id="dashboard-course-row"><tr><td colspan="6">Cargando datos de Entrenamiento…</td></tr></tbody></table></div></article>
+        </section>
+        <section class="page hidden" id="attendance"><div class="page-heading"><div><p class="eyebrow">Gestión diaria</p><h1>Registro de asistencia</h1><p class="muted">Seleccioná una cátedra para iniciar una nueva toma.</p></div><button class="primary-button" id="start-attendance">+ Nueva toma</button></div><article class="panel empty-state"><div class="empty-icon">✓</div><h2>El módulo está listo</h2><p>Elegí la cátedra, iniciá la toma y cargá alumnos desde el lector o manualmente.</p></article></section>
+        <section class="page hidden" id="courses"><div class="page-heading"><div><p class="eyebrow">Organización académica</p><h1>Cursos</h1><p class="muted">Administrá divisiones, docentes y materias.</p></div></div><article class="panel empty-state"><div class="empty-icon">▤</div><h2>36 cursos activos</h2><p>Desde aquí podrás consultar y administrar la estructura académica.</p></article></section>
+        <section class="page hidden" id="reports"><div class="page-heading"><div><p class="eyebrow">Información institucional</p><h1>Reportes</h1><p class="muted">Generá informes de asistencia por período y curso.</p></div></div><article class="panel empty-state"><div class="empty-icon">↗</div><h2>Reportes institucionales</h2><p>Los informes podrán exportarse en PDF o Excel cuando conectemos los datos reales.</p></article></section>
+        <section class="page hidden" id="student-view">
+          <div class="page-heading"><div><p class="eyebrow">Modo de consulta</p><h1>Vista del alumno</h1><p class="muted">Información personal de la clase, sin opciones para modificar la asistencia.</p></div><label class="stage-demo-control">Probar etapa<select id="student-stage-select"><option value="1">1 · Clase programada</option><option value="2" selected>2 · Toma abierta</option><option value="3">3 · Clase en curso</option><option value="4">4 · Clase finalizada</option></select></label></div>
+          <article class="student-class-card panel"><div class="student-class-heading"><div><p class="eyebrow">Cátedra de Entrenamiento · Única comisión</p><h2 id="student-class-title">Cargando clase…</h2><p class="muted" id="student-class-meta">Cuarto año · Lunes, 1 módulo · Viernes, 2 módulos</p></div><span class="sync-badge" id="student-sync-badge">● Sincronizado</span></div>
+            <div class="stage-track" id="student-stage-track"></div>
+            <div class="student-view-grid"><div class="student-status-card" id="student-status-card"></div><div class="student-info-card"><h3>Datos de la clase</h3><dl><div><dt>Horario</dt><dd>Según cronograma</dd></div><div><dt>Actividad</dt><dd>Clase práctica</dd></div><div><dt>Materiales</dt><dd id="student-materials">Pendientes de publicación</dd></div><div><dt>Última actualización</dt><dd id="student-updated">Ahora</dd></div></dl></div></div>
+            <div class="student-history-card"><div class="panel-heading"><div><h3>Temas y clases a las que asistí</h3><p class="muted">Podés identificar qué contenidos te faltaron para consultarlos.</p></div></div><div id="student-history"></div></div><div class="student-notice"><span>i</span><p>Esta pantalla es informativa. La asistencia solo puede registrarse o modificarse desde los métodos autorizados por el docente.</p></div>
+          </article>
+        </section>
+      </main>
+    </div>
+    <div class="toast" id="toast">Asistencia guardada correctamente.</div>
+    <script src="app.js"></script>
+  </body>
+</html>

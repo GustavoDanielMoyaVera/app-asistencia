@@ -541,6 +541,7 @@ async function recordEarlyExit(student) {
   sessionDrafts.set(student.id, { ...(sessionDrafts.get(student.id) || {}), status: 'present', notes, computedModules: Number(modules), earlyExit: true });
   renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
   document.querySelector('.student-preview .preview-card-body')?.insertAdjacentHTML('beforeend', `<div class="attendance-message">Salida anticipada registrada: ${modules} módulo${modules === '1' ? '' : 's'} computado${modules === '1' ? '' : 's'}. El lector sigue activo.</div>`);
+  showToast(`Cambios guardados: ${student.full_name} quedó como retiro anticipado (${formatModuleValue(modules)} módulo${Number(modules) === 1 ? '' : 's'}).`);
   document.querySelector('#reader-input').focus();
 }
 
@@ -550,6 +551,7 @@ async function savePendingStudent(forceStatus = null, forceNotes = null) {
   const notes = forceNotes || document.querySelector('#preview-notes')?.value || null;
   const computedModules = Number(document.querySelector('#preview-modules')?.value || sessionModuleCount);
   const studentToSave = pendingStudent;
+  const wasEditing = pendingExistingStudent;
   try {
     await apiFetch('/attendance', { method: 'POST', body: JSON.stringify({ courseId: activeCourseId, studentId: studentToSave.id, status, notes }) });
     if (!(await recordSessionEvent(studentToSave.id, pendingExistingStudent || forceStatus ? 'manual_adjustment' : 'entry', { physicalStatus: status, computedModules, notes }))) return false;
@@ -558,6 +560,9 @@ async function savePendingStudent(forceStatus = null, forceNotes = null) {
     sessionDrafts.set(studentToSave.id, { status, notes, computedModules, earlyExit: Boolean(forceNotes?.startsWith('Salida anticipada')) });
     pendingStudent = null;
     pendingExistingStudent = false;
+    const statusLabels = { present: 'presente', late: 'tardanza', absent: 'ausente', excused: 'justificada' };
+    const action = wasEditing || forceStatus ? 'Cambios guardados' : 'Registro guardado';
+    showToast(`${action}: ${studentToSave.full_name} quedó como ${statusLabels[status] || status}, ${formatModuleValue(computedModules)} módulo${computedModules === 1 ? '' : 's'}.`);
     return true;
   } catch (error) { showToast(error.message); return false; }
 }
@@ -572,7 +577,7 @@ async function deleteStudentFromSession(student) {
     renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
     document.querySelector('#student-preview').innerHTML = '';
     document.querySelector('#reader-input').focus();
-    showToast(`${student.full_name}: registro borrado. Podés escanearlo nuevamente.`);
+    showToast(`Registro eliminado: ${student.full_name}. Podés volver a escanearlo.`);
   } catch (error) { showToast(error.message); }
 }
 

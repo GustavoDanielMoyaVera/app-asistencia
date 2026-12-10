@@ -601,7 +601,9 @@ async function savePendingStudent(forceStatus = null, forceNotes = null) {
     pendingExistingStudent = false;
     const statusLabels = { present: 'presente', late: 'tardanza', absent: 'ausente', excused: 'justificada' };
     const action = wasEditing || forceStatus ? 'Cambios guardados' : 'Registro guardado';
-  showToast(`${action}: ${studentToSave.full_name} quedó como ${statusLabels[status] || status}, ${formatModuleValue(computedModules)} módulo${computedModules === 1 ? '' : 's'}.`, () => restoreAttendanceChange(studentToSave, previousRecord, previousDraft), wasEditing || forceStatus ? 'warning' : 'normal');
+    if (wasEditing || forceStatus) {
+      showToast(`${action}: ${studentToSave.full_name} quedó como ${statusLabels[status] || status}, ${formatModuleValue(computedModules)} módulo${computedModules === 1 ? '' : 's'}.`, () => restoreAttendanceChange(studentToSave, previousRecord, previousDraft), 'warning');
+    }
     return true;
   } catch (error) { showToast(error.message); return false; }
 }
@@ -621,7 +623,12 @@ async function restoreAttendanceChange(student, previousRecord, previousDraft) {
       sessionStudents = sessionStudents.filter((item) => item.id !== student.id);
     }
     renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
-    showToast(`Acción deshecha: ${student.full_name} volvió a su estado anterior.`);
+    pendingStudent = student;
+    pendingExistingStudent = Boolean(previousRecord);
+    renderStudentPreview(student, previousDraft?.status || previousRecord?.status || 'present', previousDraft?.computedModules || sessionModuleCount);
+    if (previousDraft?.notes && document.querySelector('#preview-notes')) document.querySelector('#preview-notes').value = previousDraft.notes;
+    scrollToAttendanceArea();
+    showToast(`Acción deshecha: ${student.full_name} volvió a su estado anterior y la tarjeta quedó lista para editar.`);
   } catch (error) { showToast(`No se pudo deshacer: ${error.message}`); }
 }
 
@@ -646,7 +653,12 @@ async function deleteStudentFromSession(student) {
         if (previousDraft) sessionDrafts.set(student.id, previousDraft);
         if (wasInSession && !sessionStudents.some((item) => item.id === student.id)) sessionStudents.push(student);
         renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
-        showToast(`Acción deshecha: se restauró el registro de ${student.full_name}.`);
+        pendingStudent = student;
+        pendingExistingStudent = Boolean(previousRecord);
+        renderStudentPreview(student, previousDraft?.status || previousRecord?.status || 'present', previousDraft?.computedModules || sessionModuleCount);
+        if (previousDraft?.notes && document.querySelector('#preview-notes')) document.querySelector('#preview-notes').value = previousDraft.notes;
+        scrollToAttendanceArea();
+        showToast(`Acción deshecha: se restauró el registro de ${student.full_name} y la tarjeta quedó lista para editar.`);
       } catch (error) { showToast(`No se pudo deshacer: ${error.message}`); }
   }, 'warning');
   } catch (error) { showToast(error.message); }

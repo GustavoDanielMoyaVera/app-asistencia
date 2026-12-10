@@ -16,6 +16,53 @@ let pendingExistingStudent = false;
 let sessionDrafts = new Map();
 let courseMaterials = [];
 let sessionMaterialIds = new Set();
+let courseProgram = { program: null, topics: [] };
+let sessionTopics = [];
+
+function formatModuleValue(value) {
+  const number = Number(value || 0);
+  return Number.isInteger(number) ? String(number) : number.toLocaleString('es-AR', { maximumFractionDigits: 1 });
+}
+
+function formatCourseContext(course) {
+  const now = new Date();
+  const weekday = now.toLocaleDateString('es-AR', { weekday: 'long' });
+  const date = now.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '');
+  const suggested = defaultModulesForCourse(course);
+  return `${course.subject} · ${course.name} · ${course.year_level} · ${weekday.charAt(0).toUpperCase() + weekday.slice(1)} ${date} · ${formatModuleValue(suggested)} módulo${suggested === 1 ? '' : 's'} sugerido${suggested === 1 ? '' : 's'}`;
+}
+
+async function loadCourseProgram(courseId) {
+  try {
+    courseProgram = await apiFetch(`/courses/${courseId}/program`);
+    const editor = document.querySelector('#program-editor');
+    if (!editor) return;
+    editor.classList.remove('hidden');
+    editor.querySelector('#program-title').value = courseProgram.program?.title || 'Programa de la materia';
+    editor.querySelector('#program-description').value = courseProgram.program?.description || '';
+    editor.querySelector('#program-topics').value = (courseProgram.topics || []).map((item) => item.title).join('\n');
+    editor.querySelector('#program-progress').textContent = courseProgram.topics?.length ? `0 de ${courseProgram.topics.length} temas registrados en clases (0%)` : 'Todavía no hay temas cargados.';
+    const suggestions = document.querySelector('#program-topic-suggestions');
+    if (suggestions) suggestions.innerHTML = (courseProgram.topics || []).map((item) => `<option value="${item.title}"></option>`).join('');
+  } catch (error) { showToast(error.message); }
+}
+
+function renderSessionTopics() {
+  const list = document.querySelector('#session-topic-tags');
+  if (list) list.innerHTML = sessionTopics.map((topic) => `<span class="topic-tag">${topic}</span>`).join('');
+  const input = document.querySelector('#session-topic');
+  if (input) input.value = '';
+}
+
+async function saveCourseProgram() {
+  if (!activeCourseId) return;
+  const topics = document.querySelector('#program-topics').value.split('\n').map((item) => item.trim()).filter(Boolean);
+  try {
+    await apiFetch(`/courses/${activeCourseId}/program`, { method: 'POST', body: JSON.stringify({ title: document.querySelector('#program-title').value, description: document.querySelector('#program-description').value, topics }) });
+    await loadCourseProgram(activeCourseId);
+    showToast('Programa guardado correctamente.');
+  } catch (error) { showToast(error.message); }
+}
 
 async function apiFetch(path, options = {}) {
   const token = sessionStorage.getItem('app_asistencia_token');
@@ -133,9 +180,9 @@ async function loadAttendance() {
     emptyState.dataset.loaded = 'true';
     emptyState.className = 'attendance-workspace';
     emptyState.innerHTML = `<div class="attendance-toolbar mobile-attendance-heading"><div><p class="institution-label">FACDEF · UNT</p><h2>Tomar asistencia</h2><p class="muted">Vista operativa del docente</p></div><select id="course-select"><option value="">Seleccionar cátedra</option>${courses.map((course) => `<option value="${course.id}">${course.subject} · ${course.name}</option>`).join('')}</select></div><div class="course-context mobile-course-card" id="course-context">Elegí una cátedra para comenzar</div>`;
-    emptyState.querySelector('#course-context').insertAdjacentHTML('afterend', '<div class="session-start-action"><button class="primary-button" id="start-session" type="button">Iniciar nueva toma</button></div><div class="session-setup hidden" id="session-setup"><div><strong>Configuración opcional</strong><small>Podés modificar la cantidad de módulos antes de comenzar.</small></div><label for="session-modules">Módulos a registrar<select id="session-modules"><option value="1" selected>1 módulo</option><option value="2">2 módulos</option></select></label></div><div class="session-tools hidden" id="session-tools"><div class="reader-field"><label for="reader-input">Escanear o ingresar código</label><div class="reader-input-shell"><span>⌗</span><input id="reader-input" placeholder="Escaneá 001 o escribí el número" autocomplete="off" /><span>⌨</span></div><small>El lector envía Enter automáticamente. Para probar manualmente: 001 + Enter.</small></div></div><div id="student-preview"></div><div class="session-actions"><button class="secondary-button hidden" id="finish-session" type="button">Finalizar toma inicial</button><button class="secondary-button hidden" id="normalize-session" type="button">Registrar todos como 1 módulo</button></div><div class="session-topic-editor hidden" id="session-topic-editor"><label for="session-topic">Tema de la clase o tema extra</label><div><input id="session-topic" placeholder="Ej.: Resistencia aeróbica y circuitos" /><button class="primary-button" id="save-session-topic" type="button">Guardar tema</button></div><small>Podés agregar o corregir el tema después de finalizar la toma.</small></div><div class="attendance-log"><div class="attendance-log-toolbar"><strong>Alumnos registrados</strong><label>Ordenar<select id="student-sort"><option value="recent">Más reciente</option><option value="oldest">Más antiguo</option><option value="name-asc">Nombre A–Z</option><option value="name-desc">Nombre Z–A</option><option value="record-asc">Número de libreta</option></select></label></div><div class="attendance-message" id="attendance-message">${courses.length ? "Elegí un curso para comenzar." : "Todavía no hay cursos cargados en la base de datos."}</div><div class="attendance-table-wrap" id="attendance-table-wrap"></div></div>');
-    emptyState.querySelector('#session-setup').insertAdjacentHTML('afterend', '<div class="session-materials-editor hidden" id="session-materials-editor"><div class="materials-heading"><strong>Materiales de la clase</strong><small>Seleccioná archivos existentes o cargá uno nuevo. No se duplican.</small></div><div id="session-material-options" class="material-options"></div><div class="material-upload-row"><input id="new-material-title" placeholder="Título del archivo" /><input id="new-material-file" type="file" /><button class="secondary-button" id="upload-material" type="button">Cargar archivo</button></div></div>');
-    emptyState.querySelector('#session-setup').insertAdjacentHTML('beforeend', '<div class="session-topic-before"><label for="session-topic-before">Tema de la clase</label><input id="session-topic-before" placeholder="Ej.: Resistencia aeróbica y circuitos" /></div>');
+    emptyState.querySelector('#course-context').insertAdjacentHTML('afterend', '<div class="session-start-action"><button class="primary-button" id="start-session" type="button">Iniciar nueva toma</button></div><div class="session-setup hidden" id="session-setup"><div><strong>Configuración opcional</strong><small>Podés modificar la cantidad de módulos antes de comenzar.</small></div><label for="session-modules">Módulos a registrar<select id="session-modules"><option value="1" selected>1 módulo</option><option value="2">2 módulos</option></select></label></div><div class="session-tools hidden" id="session-tools"><div class="reader-field"><label for="reader-input">Escanear o ingresar código</label><div class="reader-input-shell"><span>⌗</span><input id="reader-input" placeholder="Escaneá 001 o escribí el número" autocomplete="off" /><span>⌨</span></div><small>El lector envía Enter automáticamente. Para probar manualmente: 001 + Enter.</small></div></div><div id="student-preview"></div><div class="session-actions"><button class="secondary-button hidden" id="finish-session" type="button">Finalizar toma inicial</button><button class="secondary-button hidden" id="reopen-session" type="button">Reabrir toma inicial</button><button class="secondary-button hidden" id="normalize-session" type="button">Registrar todos como 1 módulo</button></div><div class="session-topic-editor hidden" id="session-topic-editor"><label for="session-topic">Tema de la clase o tema extra</label><div><input id="session-topic" list="program-topic-suggestions" placeholder="Ej.: Resistencia aeróbica y circuitos" /><datalist id="program-topic-suggestions"></datalist><button class="primary-button" id="save-session-topic" type="button">Guardar tema</button></div><div id="session-topic-tags" class="topic-tags"></div><small>Podés agregar varios temas y quedan registrados por separado.</small></div><div class="attendance-log"><div class="attendance-log-toolbar"><strong>Alumnos registrados</strong><div class="attendance-filters"><label>Estado<select id="student-filter"><option value="all">Todos</option><option value="present">Presentes</option><option value="late">Tardanzas</option><option value="early-exit">Retiros anticipados</option><option value="absent">Ausentes</option><option value="excused">Justificados</option><option value="pending">Pendientes</option></select></label><label>Ordenar<select id="student-sort"><option value="recent">Más reciente</option><option value="oldest">Más antiguo</option><option value="name-asc">Nombre A–Z</option><option value="name-desc">Nombre Z–A</option><option value="record-asc">Número de libreta</option></select></label><label>Estado primero<select id="student-filter-order"><option value="selected-first">Seleccionado primero</option><option value="selected-last">Seleccionado último</option></select></label></div></div><div class="attendance-message" id="attendance-message">${courses.length ? "Elegí un curso para comenzar." : "Todavía no hay cursos cargados en la base de datos."}</div><div class="attendance-table-wrap" id="attendance-table-wrap"></div></div>');
+    emptyState.querySelector('#session-setup').insertAdjacentHTML('afterend', '<div class="session-materials-editor hidden" id="session-materials-editor"><div class="materials-heading"><strong>Materiales de la clase</strong><small>Seleccioná archivos existentes o cargá uno nuevo. No se duplican.</small></div><div id="session-material-options" class="material-options"></div><div class="material-upload-row"><input id="new-material-title" placeholder="Título del archivo" /><input id="new-material-file" type="file" /><button class="secondary-button" id="upload-material" type="button">Cargar archivo</button></div></div><div class="program-editor hidden" id="program-editor"><div class="materials-heading"><strong>Programa de la materia</strong><small>Cargá un tema por línea para sugerirlo al registrar cada clase.</small></div><input id="program-title" placeholder="Título del programa" /><textarea id="program-description" placeholder="Descripción general"></textarea><textarea id="program-topics" placeholder="Un tema por línea"></textarea><div class="program-editor-actions"><button class="secondary-button" id="save-program" type="button">Guardar programa</button><small id="program-progress"></small></div></div>');
+    emptyState.querySelector('#session-setup').insertAdjacentHTML('beforeend', '<div class="session-topic-before"><label for="session-topic-before">Tema de la clase</label><input id="session-topic-before" list="program-topic-suggestions" placeholder="Ej.: Resistencia aeróbica y circuitos" /></div>');
     const select = document.querySelector('#course-select');
     select.addEventListener('change', () => {
       const course = courses.find((item) => item.id === Number(select.value));
@@ -148,22 +195,28 @@ async function loadAttendance() {
       sessionDrafts = new Map();
       sessionMaterialIds = new Set();
       courseMaterials = [];
+      sessionTopics = [];
       document.querySelector('#session-tools').classList.add('hidden');
       document.querySelector('#session-setup').classList.toggle('hidden', !course);
       document.querySelector('#session-materials-editor').classList.toggle('hidden', !course);
-      if (course) document.querySelector('#session-modules').value = '1';
+      document.querySelector('#program-editor').classList.toggle('hidden', !course);
+      if (course) document.querySelector('#session-modules').value = String(Math.min(2, defaultModulesForCourse(course)));
       document.querySelector('#start-session').textContent = 'Iniciar nueva toma';
       document.querySelector('#start-session').disabled = false;
-      document.querySelector('#course-context').textContent = course ? `${course.subject} · ${course.name} · ${course.year_level} · Lunes ${course.monday_modules || 0} módulo(s) · Viernes ${course.friday_modules || 0} módulo(s)` : 'Elegí una cátedra para comenzar';
+      document.querySelector('#course-context').textContent = course ? formatCourseContext(course) : 'Elegí una cátedra para comenzar';
       renderStudents(select.value, records);
-      if (course) loadCourseMaterials(course.id);
+      if (course) { loadCourseMaterials(course.id); loadCourseProgram(course.id); }
     });
     document.querySelector('#start-session').addEventListener('click', () => startNewSession());
     document.querySelector('#finish-session').addEventListener('click', () => finishSession());
     document.querySelector('#normalize-session').addEventListener('click', () => normalizeSessionModules());
     document.querySelector('#save-session-topic').addEventListener('click', () => saveSessionTopic());
+    document.querySelector('#save-program').addEventListener('click', () => saveCourseProgram());
+    document.querySelector('#reopen-session')?.addEventListener('click', () => reopenSession());
     document.querySelector('#upload-material').addEventListener('click', () => uploadMaterial());
     document.querySelector('#student-sort').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
+    document.querySelector('#student-filter').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
+    document.querySelector('#student-filter-order').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
     document.querySelector('#reader-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); processStudentEntry(); } });
   } catch (error) {
     emptyState.innerHTML = `<div class="empty-icon">!</div><h2>No se pudo cargar la asistencia</h2><p>${error.message}. Iniciá sesión y asegurate de que el backend esté activo.</p>`;
@@ -255,7 +308,14 @@ function renderAttendanceRows(students) {
   }
   message.textContent = `${students.length} alumno${students.length === 1 ? '' : 's'} en esta toma.`;
   const sortMode = document.querySelector('#student-sort')?.value || 'recent';
-  const orderedStudents = [...students].sort((left, right) => {
+  const filterMode = document.querySelector('#student-filter')?.value || 'all';
+  const filterOrder = document.querySelector('#student-filter-order')?.value || 'selected-first';
+  const getCurrent = (student) => sessionDrafts.get(student.id) || attendanceRecords.find((record) => record.course_id === activeCourseId && record.student_id === student.id);
+  const getState = (student) => { const current = getCurrent(student); return current?.earlyExit ? 'early-exit' : current?.status || 'pending'; };
+  const filteredStudents = students.filter((student) => filterMode === 'all' || getState(student) === filterMode);
+  const orderedStudents = [...filteredStudents].sort((left, right) => {
+    const leftState = getState(left); const rightState = getState(right);
+    if (filterMode !== 'all' && leftState !== rightState) return filterOrder === 'selected-last' ? (leftState === filterMode ? 1 : -1) : (leftState === filterMode ? -1 : 1);
     const leftCode = Number(left.email?.match(/alumno(\d+)@/i)?.[1] || left.id);
     const rightCode = Number(right.email?.match(/alumno(\d+)@/i)?.[1] || right.id);
     if (sortMode === 'name-asc') return left.full_name.localeCompare(right.full_name, 'es');
@@ -265,7 +325,7 @@ function renderAttendanceRows(students) {
     const rightIndex = sessionStudents.findIndex((student) => student.id === right.id);
     return sortMode === 'oldest' ? leftIndex - rightIndex : rightIndex - leftIndex;
   });
-  table.innerHTML = `<table class="attendance-table"><thead><tr><th>Alumno</th><th>Estado</th><th>Módulos</th><th>Observación</th><th></th></tr></thead><tbody>${orderedStudents.map((student) => { const draft = sessionDrafts.get(student.id); const current = draft || attendanceRecords.find((record) => record.course_id === activeCourseId && record.student_id === student.id); const statusLabels = { present: 'Presente', absent: 'Ausente', late: 'Tarde', excused: 'Justificada' }; const status = current?.earlyExit ? 'Retiro anticipado' : statusLabels[current?.status] || 'Pendiente'; const statusClass = current?.earlyExit ? 'early-exit' : current?.status || 'pending'; return `<tr data-student="${student.id}"><td><div class="student-cell"><span class="student-avatar">${initials(student.full_name)}</span><span><strong>${student.full_name}</strong><small>${student.email || ''}</small></span></div></td><td><span class="row-status ${statusClass}">${status}</span></td><td>${current?.computedModules || '—'}</td><td>${current?.notes || '—'}</td><td><button class="edit-attendance" type="button">Editar</button></td></tr>`; }).join('')}</tbody></table>`;
+  table.innerHTML = `<table class="attendance-table"><thead><tr><th>Alumno</th><th>Estado</th><th>Módulos</th><th>Observación</th><th></th></tr></thead><tbody>${orderedStudents.map((student) => { const current = getCurrent(student); const statusLabels = { present: 'Presente', absent: 'Ausente', late: 'Tarde', excused: 'Justificada' }; const status = current?.earlyExit ? 'Retiro anticipado' : statusLabels[current?.status] || 'Pendiente'; const statusClass = current?.earlyExit ? 'early-exit' : current?.status || 'pending'; return `<tr data-student="${student.id}"><td><div class="student-cell"><span class="student-avatar">${initials(student.full_name)}</span><span><strong>${student.full_name}</strong><small>${student.email || ''}</small></span></div></td><td><span class="row-status ${statusClass}">${status}</span></td><td>${current?.computedModules ?? '—'}</td><td>${current?.notes || '—'}</td><td><button class="edit-attendance" type="button">Editar</button></td></tr>`; }).join('')}</tbody></table>`;
   table.querySelectorAll('.edit-attendance').forEach((button) => button.addEventListener('click', () => editRegisteredStudent(Number(button.closest('tr').dataset.student))));
 }
 
@@ -282,6 +342,7 @@ function editRegisteredStudent(studentId) {
 
 async function startNewSession() {
   if (!activeCourseId) { showToast('Seleccioná una cátedra primero.'); return; }
+  if (newAttendanceSession || sessionClosed) { showToast('La toma actual ya está abierta o finalizada. Usá “Reabrir toma inicial” para aceptar presentes puntuales nuevamente.'); return; }
   newAttendanceSession = true;
   sessionClosed = false;
   attendanceSessionId = null;
@@ -289,6 +350,7 @@ async function startNewSession() {
   pendingStudent = null;
   pendingExistingStudent = false;
   sessionDrafts = new Map();
+  sessionTopics = [];
   sessionModuleCount = Number(document.querySelector('#session-modules').value) || 1;
   document.querySelector('#session-tools').classList.remove('hidden');
   document.querySelector('#session-setup').classList.add('hidden');
@@ -296,6 +358,7 @@ async function startNewSession() {
   document.querySelector('#start-session').disabled = true;
   document.querySelector('#finish-session').classList.remove('hidden');
   document.querySelector('#normalize-session').classList.add('hidden');
+  document.querySelector('#reopen-session').classList.add('hidden');
   document.querySelector('#session-topic-editor').classList.add('hidden');
   attendanceRecords = [];
   renderAttendanceRows([]);
@@ -307,6 +370,11 @@ async function startNewSession() {
       body: JSON.stringify({ courseId: activeCourseId, modules: sessionModuleCount, topic, attendanceRegime: 'normal' })
     });
     attendanceSessionId = created.sessionId;
+    if (topic) {
+      await apiFetch(`/attendance-sessions/${attendanceSessionId}/topics`, { method: 'POST', body: JSON.stringify({ title: topic }) });
+      sessionTopics = [topic];
+      renderSessionTopics();
+    }
     await apiFetch(`/attendance-sessions/${attendanceSessionId}/status`, {
       method: 'POST',
       body: JSON.stringify({ status: 'attendance_open' })
@@ -383,10 +451,10 @@ function renderStudentPreview(student, defaultStatus = 'present', modules = sess
   const statusLabels = { present: 'Presente', late: 'Tardanza', absent: 'Ausente', excused: 'Justificada' };
   const statusTitles = { present: 'PRESENTE', late: 'TARDANZA', absent: 'AUSENTE', excused: 'JUSTIFICADA' };
   const statusIcons = { present: '✓', late: '◷', absent: '×', excused: '✓' };
-  const todayValue = defaultStatus === 'late' ? (modules === 1 ? '0,5 / 1' : '1,5 / 2') : `${modules} / ${modules}`;
+  const todayValue = defaultStatus === 'late' ? `${formatModuleValue(Number(modules) * 0.5)} / ${formatModuleValue(modules)}` : `${formatModuleValue(modules)} / ${formatModuleValue(modules)}`;
   const statusNote = defaultStatus === 'late' ? 'Llegó después de finalizar la toma inicial' : '';
   const code = student.email?.match(/alumno(\d+)@/i)?.[1] || String(student.id).padStart(3, '0');
-  preview.innerHTML = `<article class="student-preview state-${defaultStatus}" data-base-state="${defaultStatus}" data-modules="${modules}"><div class="preview-banner"><span class="preview-banner-icon">${statusIcons[defaultStatus]}</span><strong>${statusTitles[defaultStatus]}</strong></div><div class="preview-card-body"><div class="preview-identity"><div class="preview-photo">${initials(student.full_name)}</div><div class="preview-info"><h3>${student.full_name}</h3><p>Legajo: ${code}</p></div></div><div class="preview-metrics"><div><span>▥</span><small>Asistencia acumulada</small><strong>${student.attendance_percent}%</strong></div><div><span>✓</span><small>Asistencia de hoy</small><strong>${todayValue}</strong></div></div><div class="preview-time"><span>◷</span><small>Hora</small><strong>${new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</strong></div>${statusNote ? `<div class="preview-note state-note">ⓘ ${statusNote}</div>` : ''}<div class="preview-actions"><button class="secondary-button" id="edit-preview" type="button">✎ Editar</button><button class="cancel-button" id="cancel-preview" type="button">▣ Borrar registro</button></div><div class="preview-editor hidden" id="preview-editor"><select id="preview-status"><option value="present" ${defaultStatus === 'present' ? 'selected' : ''}>Presente</option><option value="absent" ${defaultStatus === 'absent' ? 'selected' : ''}>Ausente</option><option value="late" ${defaultStatus === 'late' ? 'selected' : ''}>Llegó tarde</option><option value="excused" ${defaultStatus === 'excused' ? 'selected' : ''}>Justificada</option></select><label>Módulos<select id="preview-modules"><option value="1" ${modules === 1 ? 'selected' : ''}>1 módulo</option><option value="2" ${modules === 2 ? 'selected' : ''}>2 módulos</option></select></label><input id="preview-notes" placeholder="Observación opcional" /><button class="primary-button" id="save-preview" type="button">Guardar cambios</button></div></div></article>`;
+  preview.innerHTML = `<article class="student-preview state-${defaultStatus}" data-base-state="${defaultStatus}" data-modules="${modules}"><div class="preview-banner"><span class="preview-banner-icon">${statusIcons[defaultStatus]}</span><strong>${statusTitles[defaultStatus]}</strong></div><div class="preview-card-body"><div class="preview-identity"><div class="preview-photo">${initials(student.full_name)}</div><div class="preview-info"><h3>${student.full_name}</h3><p>Legajo: ${code}</p></div></div><div class="preview-metrics"><div><span>▥</span><small>Asistencia acumulada</small><strong>${student.attendance_percent}%</strong></div><div><span>✓</span><small>Asistencia de hoy</small><strong>${todayValue}</strong></div></div><div class="preview-time"><span>◷</span><small>Hora</small><strong>${new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</strong></div>${statusNote ? `<div class="preview-note state-note">ⓘ ${statusNote}</div>` : ''}<div class="preview-actions"><button class="secondary-button" id="edit-preview" type="button">✎ Editar</button><button class="cancel-button" id="cancel-preview" type="button">▣ Borrar registro</button></div><div class="preview-editor hidden" id="preview-editor"><select id="preview-status"><option value="present" ${defaultStatus === 'present' ? 'selected' : ''}>Presente</option><option value="absent" ${defaultStatus === 'absent' ? 'selected' : ''}>Ausente</option><option value="late" ${defaultStatus === 'late' ? 'selected' : ''}>Llegó tarde</option><option value="excused" ${defaultStatus === 'excused' ? 'selected' : ''}>Justificada</option></select><label>Módulos<select id="preview-modules"><option value="0" ${Number(modules) === 0 ? 'selected' : ''}>0 módulos</option><option value="0.5" ${Number(modules) === 0.5 ? 'selected' : ''}>Medio módulo</option><option value="1" ${Number(modules) === 1 ? 'selected' : ''}>1 módulo</option><option value="2" ${Number(modules) === 2 ? 'selected' : ''}>2 módulos</option></select></label><input id="preview-notes" placeholder="Observación opcional" /><button class="primary-button" id="save-preview" type="button">Guardar cambios</button></div></div></article>`;
   document.querySelector('.preview-actions').insertAdjacentHTML('afterbegin', '<button class="primary-button" id="save-preview-primary" type="button">Guardar registro</button>');
   document.querySelector('#save-preview-primary').addEventListener('click', async () => {
     if (await savePendingStudent()) {
@@ -416,7 +484,7 @@ function renderStudentPreview(student, defaultStatus = 'present', modules = sess
     const article = document.querySelector('.student-preview');
     article.dataset.modules = event.target.value;
     const currentStatus = document.querySelector('#preview-status').value;
-    document.querySelector('.preview-metrics strong:last-child').textContent = currentStatus === 'late' ? (event.target.value === '1' ? '0,5 / 1' : '1,5 / 2') : `${event.target.value} / ${event.target.value}`;
+    const value = Number(event.target.value); document.querySelector('.preview-metrics strong:last-child').textContent = currentStatus === 'late' ? `${formatModuleValue(value * 0.5)} / ${formatModuleValue(value)}` : `${formatModuleValue(value)} / ${formatModuleValue(value)}`;
   });
   document.querySelector('#save-preview').addEventListener('click', async () => {
     if (await savePendingStudent()) {
@@ -470,6 +538,8 @@ async function recordEarlyExit(student) {
   document.querySelector('#duplicate-alert')?.remove();
   document.querySelector('#early-exit-editor')?.remove();
   document.querySelector('#student-preview').classList.remove('duplicate-warning');
+  sessionDrafts.set(student.id, { ...(sessionDrafts.get(student.id) || {}), status: 'present', notes, computedModules: Number(modules), earlyExit: true });
+  renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
   document.querySelector('.student-preview .preview-card-body')?.insertAdjacentHTML('beforeend', `<div class="attendance-message">Salida anticipada registrada: ${modules} módulo${modules === '1' ? '' : 's'} computado${modules === '1' ? '' : 's'}. El lector sigue activo.</div>`);
   document.querySelector('#reader-input').focus();
 }
@@ -530,6 +600,7 @@ async function finishSession() {
   newAttendanceSession = false;
   sessionClosed = true;
   document.querySelector('#finish-session').classList.add('hidden');
+  document.querySelector('#reopen-session').classList.remove('hidden');
   document.querySelector('#normalize-session').classList.remove('hidden');
   document.querySelector('#session-topic-editor').classList.remove('hidden');
   document.querySelector('#start-session').disabled = false;
@@ -537,6 +608,20 @@ async function finishSession() {
   document.querySelector('#session-tools').classList.remove('hidden');
   document.querySelector('#student-preview').innerHTML = '<div class="attendance-message">Toma finalizada y guardada. El lector sigue abierto para gestionar una posible salida anticipada.</div>';
   showToast('Toma de asistencia guardada correctamente.');
+}
+
+async function reopenSession() {
+  if (!attendanceSessionId) { showToast('Todavía no hay una sesión para reabrir.'); return; }
+  try {
+    await apiFetch(`/attendance-sessions/${attendanceSessionId}/status`, { method: 'POST', body: JSON.stringify({ status: 'attendance_open' }) });
+    sessionClosed = false;
+    newAttendanceSession = false;
+    document.querySelector('#reopen-session').classList.add('hidden');
+    document.querySelector('#finish-session').classList.remove('hidden');
+    document.querySelector('#student-preview').innerHTML = '<div class="attendance-message">Toma inicial reabierta. Los nuevos registros se guardarán como presentes puntuales.</div>';
+    document.querySelector('#reader-input').focus();
+    showToast('Toma inicial reabierta.');
+  } catch (error) { showToast(error.message); }
 }
 
 async function saveSessionTopic() {
@@ -550,11 +635,10 @@ async function saveSessionTopic() {
     return;
   }
   try {
-    await apiFetch(`/attendance-sessions/${attendanceSessionId}/status`, {
-      method: 'POST',
-      body: JSON.stringify({ status: 'in_progress', topic })
-    });
-    showToast('Tema de la clase guardado correctamente.');
+    await apiFetch(`/attendance-sessions/${attendanceSessionId}/topics`, { method: 'POST', body: JSON.stringify({ title: topic }) });
+    sessionTopics = [...new Set([...sessionTopics, topic])];
+    renderSessionTopics();
+    showToast('Tema agregado a la clase.');
   } catch (error) {
     showToast(error.message);
   }

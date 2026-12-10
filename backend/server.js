@@ -181,6 +181,35 @@ app.get('/api/courses/:courseId/materials', requireAuth, async (request, respons
   }
 });
 
+app.get('/api/courses/:courseId/program', requireAuth, async (request, response) => {
+  try {
+    const [[program]] = await pool.query('SELECT id, course_id, title, description FROM course_programs WHERE course_id = ?', [request.params.courseId]);
+    if (!program) return response.json({ program: null, topics: [] });
+    const [topics] = await pool.query('SELECT id, title, position FROM course_program_topics WHERE program_id = ? ORDER BY position, id', [program.id]);
+    response.json({ program, topics });
+  } catch (error) {
+    response.status(error?.code === 'ER_NO_SUCH_TABLE' ? 503 : 500).json({ error: error?.code === 'ER_NO_SUCH_TABLE' ? 'Primero hay que aplicar la migración del programa.' : 'No se pudo cargar el programa.' });
+  }
+});
+
+app.post('/api/courses/:courseId/program', requireAuth, async (request, response) => {
+  const { title = 'Programa de la materia', description = '', topics = [] } = request.body || {};
+  const cleanTopics = [...new Set((Array.isArray(topics) ? topics : []).map((item) => String(item).trim()).filter(Boolean))];
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.query('INSERT INTO course_programs (course_id, title, description) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description)', [request.params.courseId, title.trim() || 'Programa de la materia', description.trim() || null]);
+    const [[program]] = await connection.query('SELECT id FROM course_programs WHERE course_id = ?', [request.params.courseId]);
+    await connection.query('DELETE FROM course_program_topics WHERE program_id = ?', [program.id]);
+    for (const [index, topic] of cleanTopics.entries()) await connection.query('INSERT INTO course_program_topics (program_id, title, position) VALUES (?, ?, ?)', [program.id, topic, index + 1]);
+    await connection.commit();
+    response.json({ ok: true, topics: cleanTopics });
+  } catch (error) {
+    await connection.rollback();
+    response.status(error?.code === 'ER_NO_SUCH_TABLE' ? 503 : 500).json({ error: error?.code === 'ER_NO_SUCH_TABLE' ? 'Primero hay que aplicar la migración del programa.' : 'No se pudo guardar el programa.' });
+  } finally { connection.release(); }
+});
+
 app.post('/api/materials', requireAuth, async (request, response) => {
   const { courseId, title, description = null, fileName = null, fileData = null, mimeType = null } = request.body || {};
   if (!courseId || !title) return response.status(400).json({ error: 'La cátedra y el título del material son obligatorios.' });
@@ -275,7 +304,8 @@ app.get('/api/attendance-sessions/:sessionId', requireAuth, async (request, resp
       WHERE ss.session_id = ?
       ORDER BY u.full_name
     `, [request.params.sessionId]);
-    response.json({ session, modules, students });
+    const [topics] = await pool.query('SELECT id, title FROM attendance_session_topics WHERE session_id = ? ORDER BY id', [request.params.sessionId]);
+    response.json({ session, modules, students, topics });
   } catch (error) {
     response.status(error?.code === 'ER_NO_SUCH_TABLE' ? 503 : 500).json({ error: error?.code === 'ER_NO_SUCH_TABLE' ? 'Primero hay que aplicar la migración de sesiones de asistencia.' : 'No se pudo cargar la sesión.' });
   }
@@ -290,16 +320,25 @@ app.post('/api/attendance-sessions/:sessionId/status', requireAuth, async (reque
       UPDATE attendance_sessions
       SET status = ?,
           topic = COALESCE(?, topic),
-          initial_attendance_closed = IF(? IN ('in_progress', 'finished'), TRUE, initial_attendance_closed),
+          initial_attendance_closed = IF(? = 'attendance_open', FALSE, IF(? IN ('in_progress', 'finished'), TRUE, initial_attendance_closed)),
           opened_at = IF(? = 'attendance_open' AND opened_at IS NULL, NOW(), opened_at),
           initial_attendance_closed_at = IF(? IN ('in_progress', 'finished') AND initial_attendance_closed_at IS NULL, NOW(), initial_attendance_closed_at),
           finished_at = IF(? = 'finished', NOW(), finished_at)
       WHERE id = ?
-    `, [status, topic, status, status, status, status, request.params.sessionId]);
+    `, [status, topic, status, status, status, status, status, request.params.sessionId]);
     response.json({ ok: true, status });
   } catch (error) {
     response.status(error?.code === 'ER_NO_SUCH_TABLE' ? 503 : 500).json({ error: error?.code === 'ER_NO_SUCH_TABLE' ? 'Primero hay que aplicar la migración de sesiones de asistencia.' : 'No se pudo actualizar la sesión.' });
   }
+});
+
+app.post('/api/attendance-sessions/:sessionId/topics', requireAuth, async (request, response) => {
+  const title = String(request.body?.title || '').trim();
+  if (!title) return response.status(400).json({ error: 'El tema es obligatorio.' });
+  try {
+    const [result] = await pool.query('INSERT INTO attendance_session_topics (session_id, title) VALUES (?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)', [request.params.sessionId, title]);
+    response.status(201).json({ id: result.insertId, title });
+  } catch (error) { response.status(error?.code === 'ER_NO_SUCH_TABLE' ? 503 : 500).json({ error: 'No se pudo guardar el tema.' }); }
 });
 
 app.post('/api/attendance-sessions/:sessionId/events', requireAuth, async (request, response) => {

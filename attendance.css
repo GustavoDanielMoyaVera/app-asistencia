@@ -152,15 +152,18 @@
 .reader-suggestions button { display: flex; justify-content: space-between; gap: 10px; border: 0; border-radius: 5px; padding: 7px 9px; background: #f7f7fc; color: #20235c; text-align: left; cursor: pointer; font: 11px Inter; }
 .reader-suggestions button:hover { background: #e7e7fa; }
 .reader-suggestions small { color: #70739a; }
-.camera-button { flex: 0 0 auto; border: 0; border-right: 1px solid #d9daf0; background: transparent; color: #4043a4; padding: 8px 12px 8px 4px; font: 700 12px Inter; cursor: pointer; white-space: nowrap; }
+.camera-button { flex: 0 0 auto; border: 2px solid #4043a4; border-radius: 10px; background: #fff; color: #4043a4; padding: 8px 13px; font: 700 12px Inter; cursor: pointer; white-space: nowrap; }
 .camera-button.active { color: #dc2317; }
-.camera-panel { display: flex; align-items: center; justify-content: center; flex: 0 0 126px; width: 126px; height: 62px; border-radius: 10px; background: #20235c; color: #fff; padding: 5px; cursor: pointer; }
-.camera-panel video { width: 116px; height: 62px; flex: 0 0 116px; border-radius: 7px; object-fit: cover; background: #111; pointer-events: none; }
+.camera-panel { position: relative; display: flex; align-items: center; justify-content: center; flex: 0 0 126px; width: 126px; height: 68px; border-radius: 10px; background: #20235c; color: #fff; padding: 4px; cursor: pointer; }
+.camera-panel video { width: 116px; height: 60px; flex: 0 0 116px; border-radius: 7px; object-fit: cover; background: #111; pointer-events: none; }
+.camera-live-badge { position: absolute; top: 3px; right: 5px; z-index: 1; border-radius: 5px; background: #fff; color: #dc2317; padding: 2px 4px; font: 800 7px Inter; letter-spacing: .2px; box-shadow: 0 1px 4px #0005; }
+.camera-live-badge::first-letter { animation: camera-pulse 1.2s infinite; }
 .camera-panel > div { display: grid; gap: 8px; }
 .camera-panel small { color: #e1e1ff; line-height: 1.35; }
 .camera-input-hidden,.camera-keyboard-hidden { display: none !important; }
 .reader-input-shell input { min-width: 140px; flex: 1 1 220px; }
 .reader-input-shell .camera-panel { flex: 0 0 126px; }
+@keyframes camera-pulse { 50% { opacity: .35; } }
 @media (max-width: 760px) {
   .reader-input-shell input { min-width: 100px; }
 }

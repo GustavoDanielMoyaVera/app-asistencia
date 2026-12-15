@@ -390,8 +390,6 @@ async function startCameraScanner() {
   if (!panel || !video) return;
   try {
     panel.classList.remove('hidden');
-    document.querySelector('#reader-input')?.classList.add('camera-input-hidden');
-    document.querySelector('.reader-input-shell > span:last-child')?.classList.add('camera-keyboard-hidden');
     document.querySelector('#open-camera')?.classList.add('active');
     const status = panel.querySelector('#camera-status');
     if (!('BarcodeDetector' in window)) {
@@ -447,8 +445,6 @@ function stopCameraScanner() {
   const video = document.querySelector('#camera-preview');
   if (video) video.srcObject = null;
   panel?.classList.add('hidden');
-  document.querySelector('#reader-input')?.classList.remove('camera-input-hidden');
-  document.querySelector('.reader-input-shell > span:last-child')?.classList.remove('camera-keyboard-hidden');
   document.querySelector('#open-camera')?.classList.remove('active');
 }
 

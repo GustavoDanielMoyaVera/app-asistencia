@@ -159,6 +159,13 @@
 .camera-panel > div { display: grid; gap: 8px; }
 .camera-panel small { color: #e1e1ff; line-height: 1.35; }
 .camera-input-hidden,.camera-keyboard-hidden { display: none !important; }
+.reader-input-shell input { min-width: 140px; flex: 1 1 220px; }
+.reader-input-shell .camera-panel { flex: 0 1 340px; }
+@media (max-width: 760px) {
+  .reader-input-shell { flex-wrap: wrap; }
+  .reader-input-shell .camera-panel { order: 5; flex-basis: 100%; }
+  .reader-input-shell input { min-width: 100px; }
+}
 .history-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #f0f0f6; padding: 10px 0; }
 .history-row > div { display: grid; gap: 4px; }
 .history-row strong { color: #20235c; font-size: 11px; }

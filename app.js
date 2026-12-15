@@ -37,21 +37,45 @@ function formatCourseContext(course) {
 async function loadCourseProgram(courseId) {
   try {
     courseProgram = await apiFetch(`/courses/${courseId}/program`);
-    const suggestions = document.querySelector('#program-topic-suggestions');
-    if (suggestions) suggestions.innerHTML = (courseProgram.topics || []).map((item) => `<option value="${item.title}"></option>`).join('');
     const picker = document.querySelector('#program-topic-picker');
     if (picker) {
       picker.querySelector('#program-topic-search').value = '';
-      picker.querySelector('#program-topic-select').innerHTML = courseProgram.topics?.length ? courseProgram.topics.map((item) => `<option value="${item.title}">${item.title}</option>`).join('') : '<option value="">No hay temas cargados en el programa</option>';
+      const units = [...new Map((courseProgram.topics || []).map((item) => [`${item.unit_number}-${item.unit_title}`, { number: item.unit_number, title: item.unit_title }])).values()];
+      picker.querySelector('#program-unit-select').innerHTML = units.length ? units.map((unit) => `<option value="${unit.number}">${unit.title}</option>`).join('') : '<option value="">No hay unidades cargadas</option>';
+      renderProgramTopicOptions();
     }
   } catch (error) { showToast(error.message); }
 }
 
+function renderProgramTopicOptions() {
+  const container = document.querySelector('#program-topic-options');
+  const unit = Number(document.querySelector('#program-unit-select')?.value || 0);
+  const query = document.querySelector('#program-topic-search')?.value.trim().toLowerCase() || '';
+  if (!container) return;
+  const topics = (courseProgram.topics || []).filter((item) => Number(item.unit_number) === unit && (!query || item.title.toLowerCase().includes(query)));
+  container.innerHTML = topics.length ? topics.map((item) => `<label class="program-topic-option"><input type="checkbox" value="${item.id}" data-title="${item.title}" /><span>${item.title}</span></label>`).join('') : '<small class="program-topics-empty">No hay contenidos que coincidan.</small>';
+}
+
 function renderSessionTopics() {
   const list = document.querySelector('#session-topic-tags');
-  if (list) list.innerHTML = sessionTopics.map((topic) => `<span class="topic-tag">${topic}</span>`).join('');
+  if (list) list.innerHTML = sessionTopics.map((topic) => `<span class="topic-tag">${topic.title || topic}</span>`).join('');
   const input = document.querySelector('#session-topic');
   if (input) input.value = '';
+}
+
+function renderAcademicRules(course) {
+  const card = document.querySelector('#academic-rules-card');
+  if (!card || !course) return;
+  card.innerHTML = `<strong>Condiciones académicas</strong><div><span><b>Promoción</b>${course.promotion_attendance || 90}% de asistencia</span><span><b>Regularidad</b>${course.regular_attendance || 75}% de asistencia</span><span><b>Correlativa</b>${course.prerequisite_name || 'Fisiología II'}</span></div><small>Promoción: ${course.promotion_prerequisite_deadline || 'hasta mesas de mayo'}. Regularidad: ${course.regular_prerequisite_deadline || 'aprobación durante el cursado'}.</small>`;
+}
+
+async function addSelectedProgramTopics() {
+  const selected = [...document.querySelectorAll('#program-topic-options input[type="checkbox"]:checked')].map((input) => ({ id: Number(input.value), title: input.dataset.title }));
+  if (!selected.length) { showToast('Seleccioná al menos un contenido del programa.'); return; }
+  if (!attendanceSessionId) { showToast('Primero iniciá la toma de asistencia.'); return; }
+  for (const topic of selected) await saveSessionTopic(topic.title, topic.id);
+  document.querySelectorAll('#program-topic-options input[type="checkbox"]').forEach((input) => { input.checked = false; });
+  document.querySelector('#program-topic-picker').classList.add('hidden');
 }
 
 async function saveCourseProgram() {
@@ -206,10 +230,9 @@ async function loadAttendance() {
     const [courses, records] = await Promise.all([apiFetch('/courses'), apiFetch('/attendance/today')]);
     emptyState.dataset.loaded = 'true';
     emptyState.className = 'attendance-workspace';
-    emptyState.innerHTML = `<div class="attendance-toolbar mobile-attendance-heading"><div><p class="institution-label">FACDEF · UNT</p><h2>Tomar asistencia</h2><p class="muted">Vista operativa del docente</p></div><select id="course-select"><option value="">Seleccionar cátedra</option>${courses.map((course) => `<option value="${course.id}">${course.subject} · ${course.name}</option>`).join('')}</select></div><div class="course-context mobile-course-card" id="course-context">Elegí una cátedra para comenzar</div>`;
-    emptyState.querySelector('#course-context').insertAdjacentHTML('afterend', '<div class="session-start-action"><button class="primary-button" id="start-session" type="button">Iniciar nueva toma</button></div><div class="session-setup hidden" id="session-setup"><div><strong>Configuración opcional</strong><small>Podés modificar la cantidad de módulos antes de comenzar.</small></div><label for="session-modules">Módulos a registrar<select id="session-modules"><option value="1" selected>1 módulo</option><option value="2">2 módulos</option></select></label></div><div class="session-tools hidden" id="session-tools"><div class="reader-field"><label for="reader-input">Escanear o ingresar código</label><div class="reader-input-shell"><span>⌗</span><input id="reader-input" placeholder="Escaneá 001 o escribí el número" autocomplete="off" /><span>⌨</span></div><small>El lector envía Enter automáticamente. Para probar manualmente: 001 + Enter.</small></div></div><div id="student-preview"></div><div class="session-actions"><button class="secondary-button hidden" id="finish-session" type="button">Finalizar toma inicial</button><button class="secondary-button hidden" id="reopen-session" type="button">Reabrir toma inicial</button><button class="secondary-button hidden" id="normalize-session" type="button">Registrar todos como 1 módulo</button></div><div class="session-topic-editor hidden" id="session-topic-editor"><label for="session-topic">Tema de la clase</label><div class="topic-entry-row"><input id="session-topic" list="program-topic-suggestions" placeholder="Escribí un tema o elegilo del programa" /><button class="secondary-button" id="select-program-topic" type="button">Seleccionar del programa</button><button class="primary-button" id="save-session-topic" type="button">Guardar tema</button></div><datalist id="program-topic-suggestions"></datalist><div class="program-topic-picker hidden" id="program-topic-picker"><input id="program-topic-search" placeholder="Buscar dentro del programa" /><select id="program-topic-select" size="4"></select><button class="secondary-button" id="use-program-topic" type="button">Usar tema seleccionado</button></div><div id="session-topic-tags" class="topic-tags"></div><small>Podés agregar varios temas y quedan registrados por separado.</small></div><div class="attendance-log"><div class="attendance-log-toolbar"><strong>Alumnos registrados</strong><div class="attendance-filters"><label>Estado<select id="student-filter"><option value="all">Todos</option><option value="present">Presentes</option><option value="late">Tardanzas</option><option value="early-exit">Retiros anticipados</option><option value="absent">Ausentes</option><option value="excused">Justificados</option><option value="pending">Pendientes</option></select></label><label>Ordenar<select id="student-sort"><option value="recent">Más reciente</option><option value="oldest">Más antiguo</option><option value="name-asc">Nombre A–Z</option><option value="name-desc">Nombre Z–A</option><option value="record-asc">Número de libreta</option></select></label><label>Estado primero<select id="student-filter-order"><option value="selected-first">Seleccionado primero</option><option value="selected-last">Seleccionado último</option></select></label></div></div><div class="attendance-message" id="attendance-message">${courses.length ? "Elegí un curso para comenzar." : "Todavía no hay cursos cargados en la base de datos."}</div><div class="attendance-table-wrap" id="attendance-table-wrap"></div></div>');
-    emptyState.querySelector('#session-setup').insertAdjacentHTML('afterend', '<div class="session-materials-editor hidden" id="session-materials-editor"><div class="materials-heading"><strong>Materiales de la clase</strong><small>Seleccioná archivos existentes o cargá uno nuevo. No se duplican.</small></div><div id="session-material-options" class="material-options"></div><div class="material-upload-row"><input id="new-material-title" placeholder="Título del archivo" /><input id="new-material-file" type="file" /><button class="secondary-button" id="upload-material" type="button">Cargar archivo</button></div></div>');
-    emptyState.querySelector('#session-setup').insertAdjacentHTML('beforeend', '<div class="session-topic-before"><label for="session-topic-before">Tema de la clase</label><input id="session-topic-before" list="program-topic-suggestions" placeholder="Ej.: Resistencia aeróbica y circuitos" /></div>');
+    emptyState.innerHTML = `<div class="attendance-toolbar mobile-attendance-heading"><div><p class="institution-label">FACDEF · UNT</p><h2>Tomar asistencia</h2><p class="muted">Vista operativa del docente</p></div><div class="course-picker"><strong>Seleccioná una cátedra</strong><div id="course-buttons" class="course-buttons">${courses.map((course) => `<button class="course-button" type="button" data-course-id="${course.id}">${course.subject}<small>${course.name} · ${course.year_level}</small></button>`).join('')}</div><select id="course-select" class="course-select-hidden" aria-hidden="true"><option value="">Seleccionar cátedra</option>${courses.map((course) => `<option value="${course.id}">${course.subject} · ${course.name}</option>`).join('')}</select></div></div><div class="course-context mobile-course-card" id="course-context">Elegí una cátedra para comenzar</div>`;
+    emptyState.querySelector('#course-context').insertAdjacentHTML('afterend', '<div class="session-start-action"><button class="primary-button" id="start-session" type="button">Iniciar nueva toma</button></div><div class="session-setup hidden" id="session-setup"><div><strong>Configuración opcional</strong><small>Podés modificar la cantidad de módulos antes de comenzar.</small></div><label for="session-modules">Módulos a registrar<select id="session-modules"><option value="1" selected>1 módulo</option><option value="2">2 módulos</option></select></label></div><div class="session-tools hidden" id="session-tools"><div class="reader-field"><label for="reader-input">Escanear o ingresar código</label><div class="reader-input-shell"><span>⌗</span><input id="reader-input" placeholder="Escaneá 001 o escribí el número" autocomplete="off" /><span>⌨</span></div><small>El lector envía Enter automáticamente. Para probar manualmente: 001 + Enter.</small></div></div><div id="student-preview"></div><div class="session-actions"><button class="secondary-button hidden" id="finish-session" type="button">Finalizar toma inicial</button><button class="secondary-button hidden" id="reopen-session" type="button">Reabrir toma inicial</button><button class="secondary-button hidden" id="normalize-session" type="button">Registrar todos como 1 módulo</button></div><div class="session-topic-editor hidden" id="session-topic-editor"><label for="session-topic">Tema de la clase</label><div class="topic-entry-row"><input id="session-topic" placeholder="Escribí un tema propio" /><button class="secondary-button" id="select-program-topic" type="button">Seleccionar del programa</button><button class="primary-button" id="save-session-topic" type="button">Guardar tema</button></div><div class="program-topic-picker hidden" id="program-topic-picker"><select id="program-unit-select"></select><input id="program-topic-search" placeholder="Buscar contenidos dentro de la unidad" /><div id="program-topic-options" class="program-topic-options"></div><button class="secondary-button" id="use-program-topic" type="button">Agregar contenidos seleccionados</button></div><div id="session-topic-tags" class="topic-tags"></div><small>Podés agregar varios contenidos y quedan registrados como etiquetas.</small></div><div class="attendance-log"><div class="attendance-log-toolbar"><strong>Alumnos registrados</strong><div class="attendance-filters"><label>Estado<select id="student-filter"><option value="all">Todos</option><option value="present">Presentes</option><option value="late">Tardanzas</option><option value="early-exit">Retiros anticipados</option><option value="absent">Ausentes</option><option value="excused">Justificados</option><option value="pending">Pendientes</option></select></label><label>Ordenar<select id="student-sort"><option value="recent">Más reciente</option><option value="oldest">Más antiguo</option><option value="name-asc">Nombre A–Z</option><option value="name-desc">Nombre Z–A</option><option value="record-asc">Número de libreta</option></select></label><label>Estado primero<select id="student-filter-order"><option value="selected-first">Seleccionado primero</option><option value="selected-last">Seleccionado último</option></select></label></div></div><div class="attendance-message" id="attendance-message">${courses.length ? "Elegí un curso para comenzar." : "Todavía no hay cursos cargados en la base de datos."}</div><div class="attendance-table-wrap" id="attendance-table-wrap"></div></div>');
+    emptyState.querySelector('#session-setup').insertAdjacentHTML('afterend', '<div class="session-materials-editor hidden" id="session-materials-editor"><div class="materials-heading"><strong>Materiales de la clase</strong><small>Seleccioná archivos existentes o cargá uno nuevo. No se duplican.</small></div><div id="session-material-options" class="material-options"></div><div class="material-upload-row"><input id="new-material-title" placeholder="Título del archivo" /><input id="new-material-file" type="file" /><button class="secondary-button" id="upload-material" type="button">Cargar archivo</button></div></div><div class="academic-rules-card hidden" id="academic-rules-card"></div>');
     const select = document.querySelector('#course-select');
     select.addEventListener('change', () => {
       const course = courses.find((item) => item.id === Number(select.value));
@@ -226,28 +249,24 @@ async function loadAttendance() {
       document.querySelector('#session-tools').classList.add('hidden');
       document.querySelector('#session-setup').classList.toggle('hidden', !course);
       document.querySelector('#session-materials-editor').classList.toggle('hidden', !course);
+      document.querySelector('#academic-rules-card').classList.toggle('hidden', !course);
       if (course) document.querySelector('#session-modules').value = String(Math.min(2, defaultModulesForCourse(course)));
       document.querySelector('#start-session').textContent = 'Iniciar nueva toma';
       document.querySelector('#start-session').disabled = false;
       document.querySelector('#course-context').textContent = course ? formatCourseContext(course) : 'Elegí una cátedra para comenzar';
       renderStudents(select.value, records);
-      if (course) { loadCourseMaterials(course.id); loadCourseProgram(course.id); }
+      document.querySelectorAll('.course-button').forEach((button) => button.classList.toggle('selected', Number(button.dataset.courseId) === course?.id));
+      if (course) { loadCourseMaterials(course.id); loadCourseProgram(course.id); renderAcademicRules(course); }
     });
+    document.querySelectorAll('.course-button').forEach((button) => button.addEventListener('click', () => { select.value = button.dataset.courseId; select.dispatchEvent(new Event('change')); }));
     document.querySelector('#start-session').addEventListener('click', () => startNewSession());
     document.querySelector('#finish-session').addEventListener('click', () => finishSession());
     document.querySelector('#normalize-session').addEventListener('click', () => normalizeSessionModules());
     document.querySelector('#save-session-topic').addEventListener('click', () => saveSessionTopic());
     document.querySelector('#select-program-topic').addEventListener('click', () => document.querySelector('#program-topic-picker').classList.toggle('hidden'));
-    document.querySelector('#use-program-topic').addEventListener('click', () => {
-      const selectedTopic = document.querySelector('#program-topic-select').value;
-      if (selectedTopic) document.querySelector('#session-topic').value = selectedTopic;
-      document.querySelector('#program-topic-picker').classList.add('hidden');
-      document.querySelector('#session-topic').focus();
-    });
-    document.querySelector('#program-topic-search').addEventListener('input', (event) => {
-      const query = event.target.value.trim().toLowerCase();
-      document.querySelectorAll('#program-topic-select option').forEach((option) => { option.hidden = query && !option.textContent.toLowerCase().includes(query); });
-    });
+    document.querySelector('#program-unit-select').addEventListener('change', () => renderProgramTopicOptions());
+    document.querySelector('#use-program-topic').addEventListener('click', () => addSelectedProgramTopics());
+    document.querySelector('#program-topic-search').addEventListener('input', () => renderProgramTopicOptions());
     document.querySelector('#reopen-session')?.addEventListener('click', () => reopenSession());
     document.querySelector('#upload-material').addEventListener('click', () => uploadMaterial());
     document.querySelector('#student-sort').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
@@ -379,6 +398,7 @@ function editRegisteredStudent(studentId) {
 async function startNewSession() {
   if (!activeCourseId) { showToast('Seleccioná una cátedra primero.'); return; }
   if (newAttendanceSession || sessionClosed) { showToast('La toma actual ya está abierta o finalizada. Usá “Reabrir toma inicial” para aceptar presentes puntuales nuevamente.'); return; }
+  const draftTopics = [...sessionTopics];
   newAttendanceSession = true;
   sessionClosed = false;
   attendanceSessionId = null;
@@ -386,7 +406,6 @@ async function startNewSession() {
   pendingStudent = null;
   pendingExistingStudent = false;
   sessionDrafts = new Map();
-  sessionTopics = [];
   sessionModuleCount = Number(document.querySelector('#session-modules').value) || 1;
   document.querySelector('#session-tools').classList.remove('hidden');
   document.querySelector('#session-setup').classList.add('hidden');
@@ -395,22 +414,24 @@ async function startNewSession() {
   document.querySelector('#finish-session').classList.remove('hidden');
   document.querySelector('#normalize-session').classList.add('hidden');
   document.querySelector('#reopen-session').classList.add('hidden');
-  document.querySelector('#session-topic-editor').classList.add('hidden');
+  document.querySelector('#session-topic-editor').classList.remove('hidden');
   attendanceRecords = [];
   renderAttendanceRows([]);
   document.querySelector('#student-preview').innerHTML = '';
   try {
-    const topic = document.querySelector('#session-topic-before')?.value.trim() || null;
+    const typedTopic = document.querySelector('#session-topic')?.value.trim() || null;
+    if (typedTopic && !draftTopics.some((item) => (item.title || item) === typedTopic)) draftTopics.push({ title: typedTopic, programTopicId: null });
     const created = await apiFetch('/attendance-sessions', {
       method: 'POST',
-      body: JSON.stringify({ courseId: activeCourseId, modules: sessionModuleCount, topic, attendanceRegime: 'normal' })
+      body: JSON.stringify({ courseId: activeCourseId, modules: sessionModuleCount, topic: draftTopics[0]?.title || null, attendanceRegime: 'normal' })
     });
     attendanceSessionId = created.sessionId;
-    if (topic) {
-      await apiFetch(`/attendance-sessions/${attendanceSessionId}/topics`, { method: 'POST', body: JSON.stringify({ title: topic }) });
-      sessionTopics = [topic];
-      renderSessionTopics();
+    sessionTopics = [];
+    for (const topic of draftTopics) {
+      await apiFetch(`/attendance-sessions/${attendanceSessionId}/topics`, { method: 'POST', body: JSON.stringify({ title: topic.title || topic, programTopicId: topic.programTopicId || null }) });
+      sessionTopics.push(topic);
     }
+    renderSessionTopics();
     await apiFetch(`/attendance-sessions/${attendanceSessionId}/status`, {
       method: 'POST',
       body: JSON.stringify({ status: 'attendance_open' })
@@ -715,19 +736,19 @@ async function reopenSession() {
   } catch (error) { showToast(error.message); }
 }
 
-async function saveSessionTopic() {
+async function saveSessionTopic(topicOverride = null, programTopicId = null) {
   if (!attendanceSessionId) {
     showToast('La sesión todavía no está disponible para guardar el tema.');
     return;
   }
-  const topic = document.querySelector('#session-topic').value.trim();
+  const topic = String(topicOverride || document.querySelector('#session-topic').value).trim();
   if (!topic) {
     showToast('Escribí el tema de la clase antes de guardar.');
     return;
   }
   try {
-    await apiFetch(`/attendance-sessions/${attendanceSessionId}/topics`, { method: 'POST', body: JSON.stringify({ title: topic }) });
-    sessionTopics = [...new Set([...sessionTopics, topic])];
+    await apiFetch(`/attendance-sessions/${attendanceSessionId}/topics`, { method: 'POST', body: JSON.stringify({ title: topic, programTopicId }) });
+    if (!sessionTopics.some((item) => (item.title || item) === topic)) sessionTopics = [...sessionTopics, { title: topic, programTopicId }];
     renderSessionTopics();
     showToast('Tema agregado a la clase.');
   } catch (error) {

@@ -185,7 +185,14 @@ app.get('/api/courses/:courseId/program', requireAuth, async (request, response)
   try {
     const [[program]] = await pool.query('SELECT id, course_id, title, description FROM course_programs WHERE course_id = ?', [request.params.courseId]);
     if (!program) return response.json({ program: null, topics: [] });
-    const [topics] = await pool.query('SELECT id, title, position FROM course_program_topics WHERE program_id = ? ORDER BY position, id', [program.id]);
+    let topics;
+    try {
+      [topics] = await pool.query('SELECT id, title, position, unit_number, unit_title, parent_topic_id FROM course_program_topics WHERE program_id = ? ORDER BY unit_number, position, id', [program.id]);
+    } catch (error) {
+      if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error;
+      [topics] = await pool.query('SELECT id, title, position FROM course_program_topics WHERE program_id = ? ORDER BY position, id', [program.id]);
+      topics = topics.map((topic) => ({ ...topic, unit_number: 1, unit_title: 'Unidad 1', parent_topic_id: null }));
+    }
     response.json({ program, topics });
   } catch (error) {
     response.status(error?.code === 'ER_NO_SUCH_TABLE' ? 503 : 500).json({ error: error?.code === 'ER_NO_SUCH_TABLE' ? 'Primero hay que aplicar la migración del programa.' : 'No se pudo cargar el programa.' });
@@ -194,14 +201,14 @@ app.get('/api/courses/:courseId/program', requireAuth, async (request, response)
 
 app.post('/api/courses/:courseId/program', requireAuth, async (request, response) => {
   const { title = 'Programa de la materia', description = '', topics = [] } = request.body || {};
-  const cleanTopics = [...new Set((Array.isArray(topics) ? topics : []).map((item) => String(item).trim()).filter(Boolean))];
+  const cleanTopics = (Array.isArray(topics) ? topics : []).map((item) => typeof item === 'string' ? { title: item.trim(), unitNumber: 1, unitTitle: 'Unidad 1' } : item).filter((item) => String(item.title || '').trim());
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
     await connection.query('INSERT INTO course_programs (course_id, title, description) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description)', [request.params.courseId, title.trim() || 'Programa de la materia', description.trim() || null]);
     const [[program]] = await connection.query('SELECT id FROM course_programs WHERE course_id = ?', [request.params.courseId]);
     await connection.query('DELETE FROM course_program_topics WHERE program_id = ?', [program.id]);
-    for (const [index, topic] of cleanTopics.entries()) await connection.query('INSERT INTO course_program_topics (program_id, title, position) VALUES (?, ?, ?)', [program.id, topic, index + 1]);
+    for (const [index, topic] of cleanTopics.entries()) await connection.query('INSERT INTO course_program_topics (program_id, title, position, unit_number, unit_title, parent_topic_id) VALUES (?, ?, ?, ?, ?, ?)', [program.id, String(topic.title).trim(), index + 1, Number(topic.unitNumber || 1), String(topic.unitTitle || `Unidad ${topic.unitNumber || 1}`).trim(), topic.parentTopicId || null]);
     await connection.commit();
     response.json({ ok: true, topics: cleanTopics });
   } catch (error) {
@@ -304,7 +311,14 @@ app.get('/api/attendance-sessions/:sessionId', requireAuth, async (request, resp
       WHERE ss.session_id = ?
       ORDER BY u.full_name
     `, [request.params.sessionId]);
-    const [topics] = await pool.query('SELECT id, title FROM attendance_session_topics WHERE session_id = ? ORDER BY id', [request.params.sessionId]);
+    let topics;
+    try {
+      [topics] = await pool.query('SELECT id, title, program_topic_id FROM attendance_session_topics WHERE session_id = ? ORDER BY id', [request.params.sessionId]);
+    } catch (error) {
+      if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error;
+      [topics] = await pool.query('SELECT id, title FROM attendance_session_topics WHERE session_id = ? ORDER BY id', [request.params.sessionId]);
+      topics = topics.map((topic) => ({ ...topic, program_topic_id: null }));
+    }
     response.json({ session, modules, students, topics });
   } catch (error) {
     response.status(error?.code === 'ER_NO_SUCH_TABLE' ? 503 : 500).json({ error: error?.code === 'ER_NO_SUCH_TABLE' ? 'Primero hay que aplicar la migración de sesiones de asistencia.' : 'No se pudo cargar la sesión.' });
@@ -334,9 +348,16 @@ app.post('/api/attendance-sessions/:sessionId/status', requireAuth, async (reque
 
 app.post('/api/attendance-sessions/:sessionId/topics', requireAuth, async (request, response) => {
   const title = String(request.body?.title || '').trim();
+  const programTopicId = request.body?.programTopicId || null;
   if (!title) return response.status(400).json({ error: 'El tema es obligatorio.' });
   try {
-    const [result] = await pool.query('INSERT INTO attendance_session_topics (session_id, title) VALUES (?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)', [request.params.sessionId, title]);
+    let result;
+    try {
+      [result] = await pool.query('INSERT INTO attendance_session_topics (session_id, title, program_topic_id) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id), program_topic_id = VALUES(program_topic_id)', [request.params.sessionId, title, programTopicId]);
+    } catch (error) {
+      if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error;
+      [result] = await pool.query('INSERT INTO attendance_session_topics (session_id, title) VALUES (?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)', [request.params.sessionId, title]);
+    }
     response.status(201).json({ id: result.insertId, title });
   } catch (error) { response.status(error?.code === 'ER_NO_SUCH_TABLE' ? 503 : 500).json({ error: 'No se pudo guardar el tema.' }); }
 });

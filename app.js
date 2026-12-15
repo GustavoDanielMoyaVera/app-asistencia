@@ -286,12 +286,13 @@ function enhanceAttendanceControls() {
     shell.parentElement.insertBefore(suggestions, shell.nextElementSibling);
     const panel = document.createElement('div');
     panel.id = 'camera-panel'; panel.className = 'camera-panel hidden';
-    panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline></video><div><strong>Apuntá al QR o código de barras</strong><small id="camera-status">La cámara queda visible junto con la ficha del alumno.</small></div>';
-    shell.insertBefore(panel, shell.querySelector('input'));
+    panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline aria-label="Cámara activa. Tocá para apagarla"></video>';
+    shell.insertBefore(panel, camera);
     camera.addEventListener('click', () => {
       if (panel.classList.contains('hidden')) startCameraScanner();
       else stopCameraScanner();
     });
+    panel.addEventListener('click', stopCameraScanner);
   }
   const unitButtons = document.querySelector('#program-unit-buttons');
   if (unitButtons && !unitButtons.dataset.bound) {
@@ -390,6 +391,7 @@ async function startCameraScanner() {
   if (!panel || !video) return;
   try {
     panel.classList.remove('hidden');
+    document.querySelector('#open-camera')?.classList.add('hidden');
     document.querySelector('#open-camera')?.classList.add('active');
     const status = panel.querySelector('#camera-status');
     if (!('BarcodeDetector' in window)) {
@@ -445,7 +447,7 @@ function stopCameraScanner() {
   const video = document.querySelector('#camera-preview');
   if (video) video.srcObject = null;
   panel?.classList.add('hidden');
-  document.querySelector('#open-camera')?.classList.remove('active');
+  document.querySelector('#open-camera')?.classList.remove('hidden', 'active');
 }
 
 async function loadAttendance() {

@@ -154,16 +154,14 @@
 .reader-suggestions small { color: #70739a; }
 .camera-button { flex: 0 0 auto; border: 0; border-right: 1px solid #d9daf0; background: transparent; color: #4043a4; padding: 8px 12px 8px 4px; font: 700 12px Inter; cursor: pointer; white-space: nowrap; }
 .camera-button.active { color: #dc2317; }
-.camera-panel { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; border-radius: 10px; background: #20235c; color: #fff; padding: 5px 8px; }
-.camera-panel video { width: 116px; height: 62px; flex: 0 0 116px; border-radius: 7px; object-fit: cover; background: #111; }
+.camera-panel { display: flex; align-items: center; justify-content: center; flex: 0 0 126px; width: 126px; height: 62px; border-radius: 10px; background: #20235c; color: #fff; padding: 5px; cursor: pointer; }
+.camera-panel video { width: 116px; height: 62px; flex: 0 0 116px; border-radius: 7px; object-fit: cover; background: #111; pointer-events: none; }
 .camera-panel > div { display: grid; gap: 8px; }
 .camera-panel small { color: #e1e1ff; line-height: 1.35; }
 .camera-input-hidden,.camera-keyboard-hidden { display: none !important; }
 .reader-input-shell input { min-width: 140px; flex: 1 1 220px; }
-.reader-input-shell .camera-panel { flex: 0 1 340px; }
+.reader-input-shell .camera-panel { flex: 0 0 126px; }
 @media (max-width: 760px) {
-  .reader-input-shell { flex-wrap: wrap; }
-  .reader-input-shell .camera-panel { order: 5; flex-basis: 100%; }
   .reader-input-shell input { min-width: 100px; }
 }
 .history-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #f0f0f6; padding: 10px 0; }

@@ -84,7 +84,7 @@ try {
   const [[program]] = await pool.query('SELECT id FROM course_programs WHERE course_id = ?', [course.id]);
   await pool.query('DELETE FROM course_program_topics WHERE program_id = ?', [program.id]);
   let position = 1;
-  for (const [unitNumber, [unitTitle, _label, topics]] of units.entries()) {
+  for (const [unitNumber, [_label, unitTitle, topics]] of units.entries()) {
     for (const title of topics) {
       await pool.query('INSERT INTO course_program_topics (program_id, title, position, unit_number, unit_title) VALUES (?, ?, ?, ?, ?)', [program.id, title, position++, unitNumber + 1, `Unidad ${unitNumber + 1}: ${unitTitle}`]);
     }

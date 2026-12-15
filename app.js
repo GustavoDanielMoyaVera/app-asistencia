@@ -46,7 +46,7 @@ async function loadCourseProgram(courseId) {
     if (picker) {
       picker.querySelector('#program-topic-search').value = '';
       const units = [...new Map((courseProgram.topics || []).map((item) => [`${item.unit_number}-${item.unit_title}`, { number: item.unit_number, title: item.unit_title }])).values()];
-      picker.querySelector('#program-unit-select').innerHTML = units.length ? units.map((unit) => `<option value="${unit.number}">${unit.title}</option>`).join('') : '<option value="">No hay unidades cargadas</option>';
+      picker.querySelector('#program-unit-buttons').innerHTML = units.length ? units.map((unit, index) => `<button type="button" class="program-unit-button${index === 0 ? ' selected' : ''}" data-unit-number="${unit.number}">${unit.title}</button>`).join('') : '<small class="program-topics-empty">No hay unidades cargadas</small>';
       renderProgramTopicOptions();
     }
   } catch (error) { showToast(error.message); }
@@ -54,18 +54,29 @@ async function loadCourseProgram(courseId) {
 
 function renderProgramTopicOptions() {
   const container = document.querySelector('#program-topic-options');
-  const unit = Number(document.querySelector('#program-unit-select')?.value || 0);
+  const unit = Number(document.querySelector('.program-unit-button.selected')?.dataset.unitNumber || 0);
   const query = document.querySelector('#program-topic-search')?.value.trim().toLowerCase() || '';
   if (!container) return;
-  const topics = (courseProgram.topics || []).filter((item) => Number(item.unit_number) === unit && (!query || item.title.toLowerCase().includes(query)));
-  container.innerHTML = topics.length ? topics.map((item) => `<label class="program-topic-option"><input type="checkbox" value="${item.id}" data-title="${item.title}" /><span>${item.title}</span></label>`).join('') : '<small class="program-topics-empty">No hay contenidos que coincidan.</small>';
+  const topics = (courseProgram.topics || []).filter((item) => (query ? true : (!unit || Number(item.unit_number) === unit)) && (!query || item.title.toLowerCase().includes(query)));
+  const selectedIds = new Set(sessionTopics.map((topic) => Number(topic.programTopicId)).filter(Boolean));
+  container.innerHTML = topics.length ? topics.map((item) => { const selected = selectedIds.has(Number(item.id)) || sessionTopics.some((topic) => (topic.title || topic).toLowerCase() === item.title.toLowerCase()); return `<button type="button" class="program-topic-option${selected ? ' selected' : ''}" data-topic-id="${item.id}" data-title="${item.title}"><span class="program-topic-check">${selected ? '✓' : ''}</span><span><strong>${item.title}</strong><small>${item.unit_title || `Unidad ${item.unit_number}`}</small></span></button>`; }).join('') : '<small class="program-topics-empty">No hay contenidos que coincidan.</small>';
 }
 
 function renderSessionTopics() {
   const list = document.querySelector('#session-topic-tags');
-  if (list) list.innerHTML = sessionTopics.map((topic) => `<span class="topic-tag">${topic.title || topic}</span>`).join('');
+  if (list) list.innerHTML = sessionTopics.map((topic, index) => `<button type="button" class="topic-tag" data-topic-index="${index}" title="Eliminar contenido">${topic.title || topic}<span aria-hidden="true">×</span></button>`).join('');
   const input = document.querySelector('#session-topic');
   if (input) input.value = '';
+  document.querySelectorAll('.topic-tag').forEach((tag) => tag.addEventListener('click', () => removeSessionTopic(Number(tag.dataset.topicIndex))));
+  renderProgramTopicOptions();
+}
+
+function removeSessionTopic(index) {
+  const removed = sessionTopics[index];
+  if (!removed) return;
+  sessionTopics = sessionTopics.filter((_, itemIndex) => itemIndex !== index);
+  renderSessionTopics();
+  showToast(`Contenido eliminado: ${removed.title || removed}.`, () => { sessionTopics.splice(index, 0, removed); renderSessionTopics(); showToast(`Contenido restaurado: ${removed.title || removed}.`); }, 'warning');
 }
 
 function renderAcademicRules(course) {
@@ -75,11 +86,15 @@ function renderAcademicRules(course) {
 }
 
 async function addSelectedProgramTopics() {
-  const selected = [...document.querySelectorAll('#program-topic-options input[type="checkbox"]:checked')].map((input) => ({ id: Number(input.value), title: input.dataset.title }));
+  const selected = [...document.querySelectorAll('#program-topic-options .program-topic-option.selected')].map((button) => ({ id: Number(button.dataset.topicId), title: button.dataset.title }));
   if (!selected.length) { showToast('Seleccioná al menos un contenido del programa.'); return; }
-  if (!attendanceSessionId) { showToast('Primero iniciá la toma de asistencia.'); return; }
-  for (const topic of selected) await saveSessionTopic(topic.title, topic.id);
-  document.querySelectorAll('#program-topic-options input[type="checkbox"]').forEach((input) => { input.checked = false; });
+  for (const topic of selected) {
+    if (!sessionTopics.some((item) => Number(item.programTopicId) === topic.id || (item.title || item).toLowerCase() === topic.title.toLowerCase())) {
+      if (attendanceSessionId) await saveSessionTopic(topic.title, topic.id);
+      else sessionTopics.push({ title: topic.title, programTopicId: topic.id });
+    }
+  }
+  renderSessionTopics();
   document.querySelector('#program-topic-picker').classList.add('hidden');
 }
 
@@ -227,6 +242,131 @@ function defaultModulesForCourse(course) {
   return Number(course.friday_modules || course.monday_modules || 1);
 }
 
+function enhanceAttendanceControls() {
+  const workspace = document.querySelector('.attendance-workspace');
+  const setup = document.querySelector('#session-setup');
+  const start = document.querySelector('.session-start-action');
+  const topic = document.querySelector('#session-topic-editor');
+  const materials = document.querySelector('#session-materials-editor');
+  const rules = document.querySelector('#academic-rules-card');
+  const tools = document.querySelector('#session-tools');
+  const preview = document.querySelector('#student-preview');
+  const actions = document.querySelector('.session-actions');
+  const log = document.querySelector('.attendance-log');
+  if (workspace && setup && start && topic && materials && rules && tools && preview && actions && log) {
+    [setup, topic, materials, rules, start, tools, preview, actions, log].forEach((node) => workspace.appendChild(node));
+  }
+  const logToolbar = document.querySelector('.attendance-log-toolbar');
+  if (logToolbar && !document.querySelector('#student-search')) {
+    const search = document.createElement('input');
+    search.id = 'student-search'; search.className = 'student-search'; search.placeholder = 'Buscar alumno, legajo o DNI'; search.setAttribute('aria-label', 'Buscar alumno');
+    logToolbar.insertBefore(search, logToolbar.querySelector('.attendance-filters'));
+    search.addEventListener('input', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
+  }
+  const sort = document.querySelector('#student-sort');
+  if (sort && !sort.querySelector('option[value="status-asc"]')) sort.insertAdjacentHTML('beforeend', '<option value="status-asc">Estado A–Z</option><option value="status-desc">Estado Z–A</option>');
+  const unitSelect = document.querySelector('#program-unit-select');
+  if (unitSelect) {
+    const buttons = document.createElement('div');
+    buttons.id = 'program-unit-buttons';
+    buttons.className = 'program-unit-buttons';
+    unitSelect.replaceWith(buttons);
+  }
+  const shell = document.querySelector('.reader-input-shell');
+  if (shell && !document.querySelector('#open-camera')) {
+    const camera = document.createElement('button');
+    camera.type = 'button'; camera.id = 'open-camera'; camera.className = 'camera-button'; camera.textContent = '◉ Cámara';
+    shell.insertBefore(camera, shell.lastElementChild);
+    const suggestions = document.createElement('div');
+    suggestions.id = 'reader-suggestions'; suggestions.className = 'reader-suggestions hidden';
+    shell.parentElement.insertBefore(suggestions, shell.nextElementSibling);
+    const panel = document.createElement('div');
+    panel.id = 'camera-panel'; panel.className = 'camera-panel hidden';
+    panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline></video><div><strong>Apuntá al QR o código de barras</strong><button class="secondary-button" id="close-camera" type="button">Cerrar cámara</button></div>';
+    shell.parentElement.insertBefore(panel, suggestions.nextElementSibling);
+    camera.addEventListener('click', startCameraScanner);
+    panel.querySelector('#close-camera').addEventListener('click', stopCameraScanner);
+  }
+  const unitButtons = document.querySelector('#program-unit-buttons');
+  if (unitButtons && !unitButtons.dataset.bound) {
+    unitButtons.dataset.bound = 'true';
+    unitButtons.addEventListener('click', (event) => {
+      const button = event.target.closest('.program-unit-button');
+      if (!button) return;
+      unitButtons.querySelectorAll('.program-unit-button').forEach((item) => item.classList.toggle('selected', item === button));
+      renderProgramTopicOptions();
+    });
+  }
+  const topicOptions = document.querySelector('#program-topic-options');
+  if (topicOptions && !topicOptions.dataset.bound) {
+    topicOptions.dataset.bound = 'true';
+    topicOptions.addEventListener('click', (event) => {
+      const button = event.target.closest('.program-topic-option');
+      if (!button) return;
+      button.classList.toggle('selected');
+      button.querySelector('.program-topic-check').textContent = button.classList.contains('selected') ? '✓' : '';
+    });
+  }
+  const topicInput = document.querySelector('#session-topic');
+  if (topicInput && !topicInput.dataset.searchBound) {
+    topicInput.dataset.searchBound = 'true';
+    topicInput.addEventListener('input', () => {
+      const value = topicInput.value.trim();
+      const picker = document.querySelector('#program-topic-picker');
+      const search = document.querySelector('#program-topic-search');
+      if (!value) { picker?.classList.add('hidden'); return; }
+      if ((courseProgram.topics || []).some((item) => item.title.toLowerCase().includes(value.toLowerCase()))) {
+        search.value = value;
+        picker.classList.remove('hidden');
+        renderProgramTopicOptions();
+      }
+    });
+  }
+}
+
+let cameraStream = null;
+let cameraScanFrame = null;
+
+async function startCameraScanner() {
+  const panel = document.querySelector('#camera-panel');
+  const video = document.querySelector('#camera-preview');
+  if (!panel || !video) return;
+  if (!('BarcodeDetector' in window)) { showToast('Este navegador no habilita la lectura de QR y barras. Usá Chrome actualizado o el lector físico.'); return; }
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    video.srcObject = cameraStream;
+    panel.classList.remove('hidden');
+    const formats = ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e'];
+    const supported = BarcodeDetector.getSupportedFormats ? await BarcodeDetector.getSupportedFormats() : formats;
+    const detector = new BarcodeDetector({ formats: formats.filter((format) => supported.includes(format)) });
+    const scan = async () => {
+      if (!cameraStream) return;
+      try {
+        const results = await detector.detect(video);
+        if (results.length && results[0].rawValue) {
+          document.querySelector('#reader-input').value = results[0].rawValue.trim();
+          stopCameraScanner();
+          processStudentEntry();
+          return;
+        }
+      } catch { /* La cámara continúa intentando leer. */ }
+      cameraScanFrame = requestAnimationFrame(scan);
+    };
+    cameraScanFrame = requestAnimationFrame(scan);
+  } catch (error) { showToast(`No se pudo abrir la cámara: ${error.message}`); }
+}
+
+function stopCameraScanner() {
+  if (cameraScanFrame) cancelAnimationFrame(cameraScanFrame);
+  cameraScanFrame = null;
+  cameraStream?.getTracks().forEach((track) => track.stop());
+  cameraStream = null;
+  const panel = document.querySelector('#camera-panel');
+  const video = document.querySelector('#camera-preview');
+  if (video) video.srcObject = null;
+  panel?.classList.add('hidden');
+}
+
 async function loadAttendance() {
   const page = document.querySelector('#attendance');
   const emptyState = page.querySelector('.empty-state');
@@ -238,6 +378,7 @@ async function loadAttendance() {
     emptyState.innerHTML = `<div class="attendance-toolbar mobile-attendance-heading"><div><p class="institution-label">FACDEF · UNT</p><h2>Tomar asistencia</h2><p class="muted">Vista operativa del docente</p></div><div class="course-picker"><strong>Seleccioná una cátedra</strong><div id="course-buttons" class="course-buttons">${courses.map((course) => `<button class="course-button" type="button" data-course-id="${course.id}">${course.subject}<small>${course.name} · ${course.year_level}</small></button>`).join('')}</div><select id="course-select" class="course-select-hidden" aria-hidden="true"><option value="">Seleccionar cátedra</option>${courses.map((course) => `<option value="${course.id}">${course.subject} · ${course.name}</option>`).join('')}</select></div></div><div class="course-context mobile-course-card" id="course-context">Elegí una cátedra para comenzar</div>`;
     emptyState.querySelector('#course-context').insertAdjacentHTML('afterend', '<div class="session-start-action"><button class="primary-button" id="start-session" type="button">Iniciar nueva toma</button></div><div class="session-setup hidden" id="session-setup"><div><strong>Configuración opcional</strong><small>Podés modificar la cantidad de módulos antes de comenzar.</small></div><label for="session-modules">Módulos a registrar<select id="session-modules"><option value="1" selected>1 módulo</option><option value="2">2 módulos</option></select></label></div><div class="session-tools hidden" id="session-tools"><div class="reader-field"><label for="reader-input">Escanear o ingresar código</label><div class="reader-input-shell"><span>⌗</span><input id="reader-input" placeholder="Escaneá 001 o escribí el número" autocomplete="off" /><span>⌨</span></div><small>El lector envía Enter automáticamente. Para probar manualmente: 001 + Enter.</small></div></div><div id="student-preview"></div><div class="session-actions"><button class="secondary-button hidden" id="finish-session" type="button">Finalizar toma inicial</button><button class="secondary-button hidden" id="reopen-session" type="button">Reabrir toma inicial</button><button class="secondary-button hidden" id="normalize-session" type="button">Registrar todos como 1 módulo</button></div><div class="session-topic-editor hidden" id="session-topic-editor"><label for="session-topic">Tema de la clase</label><div class="topic-entry-row"><input id="session-topic" placeholder="Escribí un tema propio" /><button class="secondary-button" id="select-program-topic" type="button">Seleccionar del programa</button><button class="primary-button" id="save-session-topic" type="button">Guardar tema</button></div><div class="program-topic-picker hidden" id="program-topic-picker"><select id="program-unit-select"></select><input id="program-topic-search" placeholder="Buscar contenidos dentro de la unidad" /><div id="program-topic-options" class="program-topic-options"></div><button class="secondary-button" id="use-program-topic" type="button">Agregar contenidos seleccionados</button></div><div id="session-topic-tags" class="topic-tags"></div><small>Podés agregar varios contenidos y quedan registrados como etiquetas.</small></div><div class="attendance-log"><div class="attendance-log-toolbar"><strong>Alumnos registrados</strong><div class="attendance-filters"><label>Estado<select id="student-filter"><option value="all">Todos</option><option value="present">Presentes</option><option value="late">Tardanzas</option><option value="early-exit">Retiros anticipados</option><option value="absent">Ausentes</option><option value="excused">Justificados</option><option value="pending">Pendientes</option></select></label><label>Ordenar<select id="student-sort"><option value="recent">Más reciente</option><option value="oldest">Más antiguo</option><option value="name-asc">Nombre A–Z</option><option value="name-desc">Nombre Z–A</option><option value="record-asc">Número de libreta</option></select></label><label>Estado primero<select id="student-filter-order"><option value="selected-first">Seleccionado primero</option><option value="selected-last">Seleccionado último</option></select></label></div></div><div class="attendance-message" id="attendance-message">${courses.length ? "Elegí un curso para comenzar." : "Todavía no hay cursos cargados en la base de datos."}</div><div class="attendance-table-wrap" id="attendance-table-wrap"></div></div>');
     emptyState.querySelector('#session-setup').insertAdjacentHTML('afterend', '<div class="session-materials-editor hidden" id="session-materials-editor"><div class="materials-heading"><strong>Materiales de la clase</strong><small>Seleccioná archivos existentes o cargá uno nuevo. No se duplican.</small></div><div id="session-material-options" class="material-options"></div><div class="material-upload-row"><input id="new-material-title" placeholder="Título del archivo" /><input id="new-material-file" type="file" /><button class="secondary-button" id="upload-material" type="button">Cargar archivo</button></div></div><div class="academic-rules-card hidden" id="academic-rules-card"></div>');
+    enhanceAttendanceControls();
     const select = document.querySelector('#course-select');
     select.addEventListener('change', () => {
       const course = courses.find((item) => item.id === Number(select.value));
@@ -253,6 +394,7 @@ async function loadAttendance() {
       sessionTopics = [];
       document.querySelector('#session-tools').classList.add('hidden');
       document.querySelector('#session-setup').classList.toggle('hidden', !course);
+      document.querySelector('#session-topic-editor').classList.toggle('hidden', !course);
       document.querySelector('#session-materials-editor').classList.toggle('hidden', !course);
       document.querySelector('#academic-rules-card').classList.toggle('hidden', !course);
       if (course) document.querySelector('#session-modules').value = String(Math.min(2, defaultModulesForCourse(course)));
@@ -269,7 +411,7 @@ async function loadAttendance() {
     document.querySelector('#normalize-session').addEventListener('click', () => normalizeSessionModules());
     document.querySelector('#save-session-topic').addEventListener('click', () => saveSessionTopic());
     document.querySelector('#select-program-topic').addEventListener('click', () => document.querySelector('#program-topic-picker').classList.toggle('hidden'));
-    document.querySelector('#program-unit-select').addEventListener('change', () => renderProgramTopicOptions());
+    document.querySelector('#program-unit-buttons')?.addEventListener('click', () => renderProgramTopicOptions());
     document.querySelector('#use-program-topic').addEventListener('click', () => addSelectedProgramTopics());
     document.querySelector('#program-topic-search').addEventListener('input', () => renderProgramTopicOptions());
     document.querySelector('#reopen-session')?.addEventListener('click', () => reopenSession());
@@ -277,7 +419,8 @@ async function loadAttendance() {
     document.querySelector('#student-sort').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
     document.querySelector('#student-filter').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
     document.querySelector('#student-filter-order').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
-    document.querySelector('#reader-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); processStudentEntry(); } });
+    document.querySelector('#reader-input').addEventListener('input', (event) => renderReaderSuggestions(event.target.value));
+    document.querySelector('#reader-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); document.querySelector('#reader-suggestions')?.classList.add('hidden'); processStudentEntry(); } });
   } catch (error) {
     emptyState.innerHTML = `<div class="empty-icon">!</div><h2>No se pudo cargar la asistencia</h2><p>${error.message}. Iniciá sesión y asegurate de que el backend esté activo.</p>`;
   }
@@ -372,7 +515,8 @@ function renderAttendanceRows(students) {
   const filterOrder = document.querySelector('#student-filter-order')?.value || 'selected-first';
   const getCurrent = (student) => sessionDrafts.get(student.id) || attendanceRecords.find((record) => record.course_id === activeCourseId && record.student_id === student.id);
   const getState = (student) => { const current = getCurrent(student); return current?.earlyExit ? 'early-exit' : current?.status || 'pending'; };
-  const filteredStudents = students.filter((student) => filterMode === 'all' || getState(student) === filterMode);
+  const searchTerm = document.querySelector('#student-search')?.value.trim().toLowerCase() || '';
+  const filteredStudents = students.filter((student) => (filterMode === 'all' || getState(student) === filterMode) && (!searchTerm || `${student.full_name} ${student.email} ${student.student_code || ''}`.toLowerCase().includes(searchTerm)));
   const orderedStudents = [...filteredStudents].sort((left, right) => {
     const leftState = getState(left); const rightState = getState(right);
     if (filterMode !== 'all' && leftState !== rightState) return filterOrder === 'selected-last' ? (leftState === filterMode ? 1 : -1) : (leftState === filterMode ? -1 : 1);
@@ -380,6 +524,7 @@ function renderAttendanceRows(students) {
     const rightCode = Number(right.email?.match(/alumno(\d+)@/i)?.[1] || right.id);
     if (sortMode === 'name-asc') return left.full_name.localeCompare(right.full_name, 'es');
     if (sortMode === 'name-desc') return right.full_name.localeCompare(left.full_name, 'es');
+    if (sortMode === 'status-asc' || sortMode === 'status-desc') { const leftLabel = getState(left); const rightLabel = getState(right); const result = leftLabel.localeCompare(rightLabel, 'es'); return sortMode === 'status-desc' ? -result : result; }
     if (sortMode === 'record-asc') return leftCode - rightCode;
     const leftIndex = sessionStudents.findIndex((student) => student.id === left.id);
     const rightIndex = sessionStudents.findIndex((student) => student.id === right.id);
@@ -387,6 +532,17 @@ function renderAttendanceRows(students) {
   });
   table.innerHTML = `<table class="attendance-table"><thead><tr><th>Alumno</th><th>Estado</th><th>Módulos</th><th>Observación</th><th></th></tr></thead><tbody>${orderedStudents.map((student) => { const current = getCurrent(student); const statusLabels = { present: 'Presente', absent: 'Ausente', late: 'Tarde', excused: 'Justificada' }; const status = current?.earlyExit ? 'Retiro anticipado' : statusLabels[current?.status] || 'Pendiente'; const statusClass = current?.earlyExit ? 'early-exit' : current?.status || 'pending'; return `<tr data-student="${student.id}"><td><div class="student-cell"><span class="student-avatar">${initials(student.full_name)}</span><span><strong>${student.full_name}</strong><small>${student.email || ''}</small></span></div></td><td><span class="row-status ${statusClass}">${status}</span></td><td>${current?.computedModules ?? '—'}</td><td>${current?.notes || '—'}</td><td><button class="edit-attendance" type="button">Editar</button></td></tr>`; }).join('')}</tbody></table>`;
   table.querySelectorAll('.edit-attendance').forEach((button) => button.addEventListener('click', () => editRegisteredStudent(Number(button.closest('tr').dataset.student))));
+  const headers = table.querySelectorAll('thead th');
+  if (headers[0]) { headers[0].innerHTML = '<button type="button" class="table-sort-button" data-sort="name-asc">Alumno ↕</button>'; headers[0].querySelector('button').addEventListener('click', () => toggleTableSort('name')); }
+  if (headers[1]) { headers[1].innerHTML = '<button type="button" class="table-sort-button" data-sort="status">Estado ↕</button>'; headers[1].querySelector('button').addEventListener('click', () => toggleTableSort('status')); }
+}
+
+function toggleTableSort(kind) {
+  const select = document.querySelector('#student-sort');
+  if (!select) return;
+  if (kind === 'name') select.value = select.value === 'name-asc' ? 'name-desc' : 'name-asc';
+  else select.value = select.value === 'status-asc' ? 'status-desc' : 'status-asc';
+  renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
 }
 
 function editRegisteredStudent(studentId) {
@@ -480,6 +636,23 @@ function findStudent(query) {
   });
 }
 
+function renderReaderSuggestions(query) {
+  const box = document.querySelector('#reader-suggestions');
+  if (!box) return;
+  const normalized = query.trim().toLowerCase();
+  if (!normalized || /^\d+$/.test(normalized)) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  const matches = attendanceStudents.filter((student) => student.full_name.toLowerCase().includes(normalized) || student.email.toLowerCase().includes(normalized));
+  box.innerHTML = matches.slice(0, 8).map((student) => `<button type="button" data-student-id="${student.id}"><strong>${student.full_name}</strong><small>Legajo ${student.student_code || student.email.match(/alumno(\d+)@/i)?.[1] || ''}</small></button>`).join('');
+  box.classList.toggle('hidden', !matches.length);
+  box.querySelectorAll('button').forEach((button) => button.addEventListener('click', () => {
+    const student = attendanceStudents.find((item) => item.id === Number(button.dataset.studentId));
+    if (!student) return;
+    document.querySelector('#reader-input').value = student.student_code || student.email.match(/alumno(\d+)@/i)?.[1] || '';
+    box.classList.add('hidden');
+    processStudentEntry();
+  }));
+}
+
 function scrollToAttendanceArea() {
   document.querySelector('#session-tools')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -563,7 +736,10 @@ function renderStudentPreview(student, defaultStatus = 'present', modules = sess
 
 function showDuplicateOptions(student) {
   const preview = document.querySelector('#student-preview');
-  if (!preview.querySelector('.student-preview')) renderStudentPreview(student);
+  const current = sessionDrafts.get(student.id) || attendanceRecords.find((record) => record.course_id === activeCourseId && record.student_id === student.id) || { status: 'present', computedModules: sessionModuleCount };
+  pendingStudent = student;
+  pendingExistingStudent = true;
+  renderStudentPreview(student, current.status || 'present', Number(current.computedModules || sessionModuleCount));
   preview.classList.add('duplicate-warning');
   const article = preview.querySelector('.student-preview');
   const baseState = article.dataset.baseState || 'present';
@@ -744,17 +920,14 @@ async function reopenSession() {
 }
 
 async function saveSessionTopic(topicOverride = null, programTopicId = null) {
-  if (!attendanceSessionId) {
-    showToast('La sesión todavía no está disponible para guardar el tema.');
-    return;
-  }
   const topic = String(topicOverride || document.querySelector('#session-topic').value).trim();
   if (!topic) {
     showToast('Escribí el tema de la clase antes de guardar.');
     return;
   }
   try {
-    await apiFetch(`/attendance-sessions/${attendanceSessionId}/topics`, { method: 'POST', body: JSON.stringify({ title: topic, programTopicId }) });
+    if (sessionTopics.some((item) => (item.title || item).toLowerCase() === topic.toLowerCase())) { showToast('Ese tema ya fue agregado.'); return; }
+    if (attendanceSessionId) await apiFetch(`/attendance-sessions/${attendanceSessionId}/topics`, { method: 'POST', body: JSON.stringify({ title: topic, programTopicId }) });
     if (!sessionTopics.some((item) => (item.title || item) === topic)) sessionTopics = [...sessionTopics, { title: topic, programTopicId }];
     renderSessionTopics();
     showToast('Tema agregado a la clase.');

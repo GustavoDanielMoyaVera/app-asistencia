@@ -286,7 +286,8 @@ function enhanceAttendanceControls() {
     shell.parentElement.insertBefore(suggestions, shell.nextElementSibling);
     const panel = document.createElement('div');
     panel.id = 'camera-panel'; panel.className = 'camera-panel hidden';
-    panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline aria-label="Cámara activa. Tocá para apagarla"></video><span class="camera-live-badge" aria-label="Cámara activa">● EN VIVO</span>';
+    panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline aria-label="Cámara activa. Tocá para apagarla"></video><span class="camera-live-badge" aria-label="Cámara activa">●</span>';
+    shell.querySelector('span')?.remove();
     shell.insertBefore(panel, camera);
     camera.addEventListener('click', () => {
       if (panel.classList.contains('hidden')) startCameraScanner();

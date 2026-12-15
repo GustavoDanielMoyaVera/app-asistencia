@@ -156,8 +156,8 @@
 .camera-button.hidden { display: none !important; }
 .camera-panel.hidden { display: none !important; }
 .camera-button.active { color: #dc2317; }
-.camera-panel { position: relative; display: flex; align-items: center; justify-content: center; flex: 0 0 150px; width: 150px; height: 78px; border: 4px solid #20235c; border-radius: 16px; background: #20235c; color: #fff; padding: 0; cursor: pointer; overflow: visible; }
-.camera-panel video { width: 142px; height: 70px; flex: 0 0 142px; border-radius: 11px; object-fit: cover; background: #111; pointer-events: none; }
+.camera-panel { position: relative; display: flex; align-items: center; justify-content: center; flex: 0 0 150px; width: 150px; height: 78px; border: 2px solid #4043a4; border-radius: 13px; background: #fff; color: #fff; padding: 0; cursor: pointer; overflow: visible; }
+.camera-panel video { width: 146px; height: 74px; flex: 0 0 146px; border-radius: 11px; object-fit: cover; background: #111; pointer-events: none; }
 .reader-input-shell .camera-live-badge { position: absolute; top: 4px; right: 5px; z-index: 1; display: grid; place-items: center; width: auto; height: auto; border: 0; border-radius: 0; background: transparent; color: #dc2317; padding: 0; font: 800 17px/1 Arial !important; box-shadow: none; }
 .camera-live-badge::first-letter { animation: camera-pulse 1.2s infinite; }
 .camera-panel > div { display: grid; gap: 8px; }

@@ -391,7 +391,7 @@ async function startCameraScanner() {
   const video = document.querySelector('#camera-preview');
   if (!panel || !video) return;
   try {
-    panel.classList.remove('hidden');
+    panel.classList.remove('hidden', 'idle');
     document.querySelector('#open-camera')?.classList.add('hidden');
     document.querySelector('#open-camera')?.classList.add('active');
     const status = panel.querySelector('#camera-status');
@@ -432,7 +432,7 @@ async function startCameraScanner() {
       cameraScanFrame = requestAnimationFrame(scan);
     };
     cameraScanFrame = requestAnimationFrame(scan);
-  } catch (error) { showToast(`No se pudo abrir la cámara: ${error.message}`); }
+  } catch (error) { stopCameraScanner(); showToast(`No se pudo abrir la cámara: ${error.message}`); }
 }
 
 function stopCameraScanner() {
@@ -448,6 +448,7 @@ function stopCameraScanner() {
   const video = document.querySelector('#camera-preview');
   if (video) video.srcObject = null;
   panel?.classList.add('hidden');
+  panel?.classList.remove('idle');
   document.querySelector('#open-camera')?.classList.remove('hidden', 'active');
 }
 

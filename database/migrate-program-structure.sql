@@ -1,5 +1,13 @@
 USE app_asistencia;
 
+SET @has_program_index = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'course_program_topics' AND INDEX_NAME = 'idx_program_topics_program');
+SET @sql = IF(@has_program_index = 0, 'ALTER TABLE course_program_topics ADD INDEX idx_program_topics_program (program_id)', 'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @has_unique_topic = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'course_program_topics' AND INDEX_NAME = 'uq_program_topic');
+SET @sql = IF(@has_unique_topic = 0, 'SELECT 1', 'ALTER TABLE course_program_topics DROP INDEX uq_program_topic');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 SET @has_unit_number = (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'course_program_topics' AND COLUMN_NAME = 'unit_number');
 SET @sql = IF(@has_unit_number = 0, 'ALTER TABLE course_program_topics ADD COLUMN unit_number SMALLINT UNSIGNED NOT NULL DEFAULT 1 AFTER title', 'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

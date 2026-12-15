@@ -1,5 +1,6 @@
 const API_URL = '/api';
 if (!sessionStorage.getItem('app_asistencia_token')) window.location.replace('/login.html');
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 const navItems = document.querySelectorAll('.nav-item');
 const pages = document.querySelectorAll('.page');
 const toast = document.querySelector('#toast');
@@ -178,8 +179,15 @@ async function loadDashboard() {
 function showSection(section) {
   pages.forEach((page) => page.classList.toggle('hidden', page.id !== section));
   navItems.forEach((item) => item.classList.toggle('active', item.dataset.section === section));
-  if (section === 'attendance') loadAttendance();
+  if (section === 'attendance') {
+    resetPageScroll();
+    void loadAttendance().then(resetPageScroll);
+  }
   if (section === 'student-view') loadStudentView();
+}
+
+function resetPageScroll() {
+  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
 }
 
 let studentViewLoaded = false;

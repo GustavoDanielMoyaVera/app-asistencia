@@ -329,6 +329,27 @@ function enhanceAttendanceControls() {
 let cameraStream = null;
 let cameraScanFrame = null;
 let cameraReaderControls = null;
+let cameraReadBlockedUntil = 0;
+let cameraLastRead = '';
+
+function handleCameraRead(rawValue) {
+  const raw = String(rawValue || '').trim();
+  if (!raw) return;
+  const now = Date.now();
+  if (now < cameraReadBlockedUntil) return;
+  const numericValue = raw.replace(/[^0-9]/g, '');
+  const value = numericValue && numericValue.length <= 4 ? numericValue.padStart(3, '0') : raw;
+  if (value === cameraLastRead && now < cameraReadBlockedUntil) return;
+  cameraLastRead = value;
+  cameraReadBlockedUntil = now + 2000;
+  const input = document.querySelector('#reader-input');
+  if (!input) return;
+  input.value = value;
+  const status = document.querySelector('#camera-status');
+  if (status) status.textContent = `Código ${value} leído. Podés presentar el siguiente después de 2 segundos.`;
+  processStudentEntry();
+  window.setTimeout(() => { cameraReadBlockedUntil = 0; }, 2000);
+}
 
 function loadCameraReader() {
   if (window.ZXingBrowser) return Promise.resolve(window.ZXingBrowser);
@@ -346,37 +367,35 @@ async function startCameraScanner() {
   const video = document.querySelector('#camera-preview');
   if (!panel || !video) return;
   try {
-    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    video.srcObject = cameraStream;
     panel.classList.remove('hidden');
     const status = panel.querySelector('#camera-status');
     if (!('BarcodeDetector' in window)) {
       if (status) status.textContent = 'Cámara activa. Preparando lector QR y de barras…';
       const zxing = await loadCameraReader();
-      cameraStream?.getTracks().forEach((track) => track.stop());
-      cameraStream = null;
       const reader = new zxing.BrowserMultiFormatReader();
-      cameraReaderControls = await reader.decodeFromVideoDevice(undefined, video, (result) => {
-        if (!result?.getText()) return;
-        document.querySelector('#reader-input').value = result.getText().trim();
-        stopCameraScanner();
-        processStudentEntry();
+      cameraReaderControls = await reader.decodeFromConstraints({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      }, video, (result) => {
+        if (result?.getText()) handleCameraRead(result.getText());
       });
       if (status) status.textContent = 'Apuntá al QR o código de barras. La ficha del alumno seguirá visible debajo.';
       return;
     }
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    video.srcObject = cameraStream;
+    await video.play().catch(() => {});
     const formats = ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e'];
     const supported = BarcodeDetector.getSupportedFormats ? await BarcodeDetector.getSupportedFormats() : formats;
-    const detector = new BarcodeDetector({ formats: formats.filter((format) => supported.includes(format)) });
+    const availableFormats = formats.filter((format) => supported.includes(format));
+    if (!availableFormats.length) throw new Error('Este navegador no informa formatos de códigos compatibles.');
+    const detector = new BarcodeDetector({ formats: availableFormats });
     const scan = async () => {
       if (!cameraStream) return;
       try {
         const results = await detector.detect(video);
         if (results.length && results[0].rawValue) {
-          document.querySelector('#reader-input').value = results[0].rawValue.trim();
-          stopCameraScanner();
-          processStudentEntry();
-          return;
+          handleCameraRead(results[0].rawValue);
         }
       } catch { /* La cámara continúa intentando leer. */ }
       cameraScanFrame = requestAnimationFrame(scan);
@@ -390,6 +409,8 @@ function stopCameraScanner() {
   cameraScanFrame = null;
   cameraReaderControls?.stop?.();
   cameraReaderControls = null;
+  cameraReadBlockedUntil = 0;
+  cameraLastRead = '';
   cameraStream?.getTracks().forEach((track) => track.stop());
   cameraStream = null;
   const panel = document.querySelector('#camera-panel');

@@ -154,17 +154,29 @@
 .reader-suggestions small { color: #70739a; }
 .camera-button { border: 1px solid #4043a4; border-radius: 7px; padding: 7px 9px; background: #fff; color: #4043a4; font: 700 10px Inter; cursor: pointer; white-space: nowrap; }
 .camera-panel { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 9px; border-radius: 10px; background: #20235c; color: #fff; }
-.camera-panel video { width: 180px; height: 120px; border-radius: 7px; object-fit: cover; background: #111; }
+.camera-panel video { width: min(220px, 42vw); height: 130px; border-radius: 7px; object-fit: cover; background: #111; }
 .camera-panel > div { display: grid; gap: 8px; }
+.camera-panel small { color: #e1e1ff; line-height: 1.35; }
 .history-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #f0f0f6; padding: 10px 0; }
 .history-row > div { display: grid; gap: 4px; }
 .history-row strong { color: #20235c; font-size: 11px; }
 .history-row small { color: #70739a; font-size: 10px; }
 .course-picker{display:grid;gap:8px;min-width:360px}.course-picker strong{color:#fff;font-size:12px}.course-buttons{display:flex;gap:8px;flex-wrap:wrap}.course-button{border:1px solid #ffffff99;border-radius:10px;background:#ffffff16;color:#fff;padding:9px 12px;text-align:left;font:700 12px Inter;cursor:pointer}.course-button small{display:block;margin-top:3px;color:#e1e1ff;font:500 10px Inter}.course-button:hover,.course-button.selected{background:#fff;color:#303393}.course-button:hover small,.course-button.selected small{color:#4043a4}.course-select-hidden{position:absolute;inline-size:1px;block-size:1px;opacity:0;pointer-events:none}.academic-rules-card{margin:12px 0;padding:14px 16px;border:1px solid #dfe1f4;border-radius:12px;background:#f8f8ff;color:#20235c}.academic-rules-card>strong{display:block;margin-bottom:9px;color:#4043a4}.academic-rules-card>div{display:flex;gap:16px;flex-wrap:wrap}.academic-rules-card span{display:grid;gap:3px;font-size:11px}.academic-rules-card b{font-size:10px;text-transform:uppercase;color:#70739a}.academic-rules-card small{display:block;margin-top:9px;color:#70739a}.program-topic-picker{grid-template-columns:1fr;gap:8px}.program-topic-picker select{width:100%;grid-column:auto}.program-topic-options{display:grid;gap:6px;max-height:180px;overflow:auto}.program-topic-option{display:flex!important;align-items:flex-start;gap:8px;padding:7px 8px;border-radius:7px;background:#fff;font-size:11px!important;color:#20235c!important}.program-topic-option input{margin-top:2px}.program-topics-empty{color:#70739a}
 @media(max-width:620px){.course-picker{min-width:0;margin-top:15px}.course-buttons{display:grid;grid-template-columns:1fr}.course-button{width:100%}}
-.program-topic-picker { display: block !important; }
-.program-topic-picker .program-unit-buttons, .program-topic-picker #program-topic-search, .program-topic-picker .program-topic-options, .program-topic-picker #use-program-topic { width: 100%; margin-bottom: 8px; }
+.program-topic-picker:not(.hidden) { display: grid; }
+.program-topic-picker.hidden { display: none !important; }
+.program-topic-picker .program-unit-buttons, .program-topic-picker .program-topic-options, .program-topic-picker #use-program-topic { width: 100%; margin-bottom: 8px; }
 .program-topic-picker .program-topic-options { display: grid; grid-template-columns: 1fr; max-height: 180px; overflow-y: auto; }
 .program-topic-picker #use-program-topic { display: block; }
-.session-topic-editor { order: 0 !important; }
+.session-start-action { order: 0 !important; }
+.session-setup { order: 1 !important; }
+.session-topic-editor { order: 2 !important; }
+.session-materials-editor { order: 3 !important; }
+.academic-rules-card { order: 4 !important; }
+.session-tools { order: 5 !important; }
+.student-preview { order: 6 !important; }
+.session-actions { order: 7 !important; }
+.attendance-log { order: 8 !important; }
 .program-topic-check { display: none; }
+.attendance-log-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.attendance-log-toolbar > strong { margin-right: auto; }

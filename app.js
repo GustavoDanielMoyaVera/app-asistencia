@@ -20,6 +20,7 @@ let courseProgram = { program: null, topics: [] };
 let sessionTopics = [];
 let undoTimer = null;
 let undoAction = null;
+let attendanceTableSort = { kind: 'recent', direction: 'desc' };
 
 function formatModuleValue(value) {
   const number = Number(value || 0);
@@ -44,7 +45,6 @@ async function loadCourseProgram(courseId) {
     courseProgram = await apiFetch(`/courses/${courseId}/program`);
     const picker = document.querySelector('#program-topic-picker');
     if (picker) {
-      picker.querySelector('#program-topic-search').value = '';
       const units = [...new Map((courseProgram.topics || []).map((item) => [`${item.unit_number}-${item.unit_title}`, { number: item.unit_number, title: item.unit_title }])).values()];
       picker.querySelector('#program-unit-buttons').innerHTML = units.length ? units.map((unit, index) => `<button type="button" class="program-unit-button${index === 0 ? ' selected' : ''}" data-unit-number="${unit.number}">${unit.title}</button>`).join('') : '<small class="program-topics-empty">No hay unidades cargadas</small>';
       renderProgramTopicOptions();
@@ -55,7 +55,7 @@ async function loadCourseProgram(courseId) {
 function renderProgramTopicOptions() {
   const container = document.querySelector('#program-topic-options');
   const unit = Number(document.querySelector('.program-unit-button.selected')?.dataset.unitNumber || 0);
-  const query = document.querySelector('#program-topic-search')?.value.trim().toLowerCase() || '';
+  const query = document.querySelector('#session-topic')?.value.trim().toLowerCase() || '';
   if (!container) return;
   const topics = (courseProgram.topics || []).filter((item) => (query ? true : (!unit || Number(item.unit_number) === unit)) && (!query || item.title.toLowerCase().includes(query)));
   const selectedIds = new Set(sessionTopics.map((topic) => Number(topic.programTopicId)).filter(Boolean));
@@ -254,17 +254,21 @@ function enhanceAttendanceControls() {
   const actions = document.querySelector('.session-actions');
   const log = document.querySelector('.attendance-log');
   if (workspace && setup && start && topic && materials && rules && tools && preview && actions && log) {
-    [setup, topic, materials, rules, start, tools, preview, actions, log].forEach((node) => workspace.appendChild(node));
+    [start, setup, topic, materials, rules, tools, preview, actions, log].forEach((node) => workspace.appendChild(node));
   }
   const logToolbar = document.querySelector('.attendance-log-toolbar');
-  if (logToolbar && !document.querySelector('#student-search')) {
-    const search = document.createElement('input');
-    search.id = 'student-search'; search.className = 'student-search'; search.placeholder = 'Buscar alumno, legajo o DNI'; search.setAttribute('aria-label', 'Buscar alumno');
-    logToolbar.insertBefore(search, logToolbar.querySelector('.attendance-filters'));
-    search.addEventListener('input', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
+  if (logToolbar && !document.querySelector('#open-student-search')) {
+    const searchButton = document.createElement('button');
+    searchButton.id = 'open-student-search'; searchButton.className = 'secondary-button'; searchButton.type = 'button'; searchButton.textContent = 'Buscar';
+    logToolbar.appendChild(searchButton);
+    searchButton.addEventListener('click', () => {
+      const search = document.createElement('input');
+      search.id = 'student-search'; search.className = 'student-search'; search.placeholder = 'Buscar por nombre'; search.setAttribute('aria-label', 'Buscar por nombre');
+      searchButton.replaceWith(search);
+      search.addEventListener('input', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
+      search.focus();
+    });
   }
-  const sort = document.querySelector('#student-sort');
-  if (sort && !sort.querySelector('option[value="status-asc"]')) sort.insertAdjacentHTML('beforeend', '<option value="status-asc">Estado A–Z</option><option value="status-desc">Estado Z–A</option>');
   const unitSelect = document.querySelector('#program-unit-select');
   if (unitSelect) {
     const buttons = document.createElement('div');
@@ -282,7 +286,7 @@ function enhanceAttendanceControls() {
     shell.parentElement.insertBefore(suggestions, shell.nextElementSibling);
     const panel = document.createElement('div');
     panel.id = 'camera-panel'; panel.className = 'camera-panel hidden';
-    panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline></video><div><strong>Apuntá al QR o código de barras</strong><button class="secondary-button" id="close-camera" type="button">Cerrar cámara</button></div>';
+    panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline></video><div><strong>Apuntá al QR o código de barras</strong><small id="camera-status">La cámara queda visible junto con la zona de escaneo.</small><button class="secondary-button" id="close-camera" type="button">Cerrar cámara</button></div>';
     shell.parentElement.insertBefore(panel, suggestions.nextElementSibling);
     camera.addEventListener('click', startCameraScanner);
     panel.querySelector('#close-camera').addEventListener('click', stopCameraScanner);
@@ -313,29 +317,54 @@ function enhanceAttendanceControls() {
     topicInput.addEventListener('input', () => {
       const value = topicInput.value.trim();
       const picker = document.querySelector('#program-topic-picker');
-      const search = document.querySelector('#program-topic-search');
       if (!value) { picker?.classList.add('hidden'); return; }
       if ((courseProgram.topics || []).some((item) => item.title.toLowerCase().includes(value.toLowerCase()))) {
-        search.value = value;
-        picker.classList.remove('hidden');
+        if (picker?.classList.contains('hidden')) picker.classList.remove('hidden');
         renderProgramTopicOptions();
-      }
+      } else if (picker) picker.classList.add('hidden');
     });
   }
 }
 
 let cameraStream = null;
 let cameraScanFrame = null;
+let cameraReaderControls = null;
+
+function loadCameraReader() {
+  if (window.ZXingBrowser) return Promise.resolve(window.ZXingBrowser);
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = '/node_modules/@zxing/browser/umd/zxing-browser.min.js';
+    script.onload = () => window.ZXingBrowser ? resolve(window.ZXingBrowser) : reject(new Error('No se pudo cargar el lector de cámara.'));
+    script.onerror = () => reject(new Error('No se pudo cargar el lector de cámara.'));
+    document.head.appendChild(script);
+  });
+}
 
 async function startCameraScanner() {
   const panel = document.querySelector('#camera-panel');
   const video = document.querySelector('#camera-preview');
   if (!panel || !video) return;
-  if (!('BarcodeDetector' in window)) { showToast('Este navegador no habilita la lectura de QR y barras. Usá Chrome actualizado o el lector físico.'); return; }
   try {
     cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
     video.srcObject = cameraStream;
     panel.classList.remove('hidden');
+    const status = panel.querySelector('#camera-status');
+    if (!('BarcodeDetector' in window)) {
+      if (status) status.textContent = 'Cámara activa. Preparando lector QR y de barras…';
+      const zxing = await loadCameraReader();
+      cameraStream?.getTracks().forEach((track) => track.stop());
+      cameraStream = null;
+      const reader = new zxing.BrowserMultiFormatReader();
+      cameraReaderControls = await reader.decodeFromVideoDevice(undefined, video, (result) => {
+        if (!result?.getText()) return;
+        document.querySelector('#reader-input').value = result.getText().trim();
+        stopCameraScanner();
+        processStudentEntry();
+      });
+      if (status) status.textContent = 'Apuntá al QR o código de barras. La ficha del alumno seguirá visible debajo.';
+      return;
+    }
     const formats = ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e'];
     const supported = BarcodeDetector.getSupportedFormats ? await BarcodeDetector.getSupportedFormats() : formats;
     const detector = new BarcodeDetector({ formats: formats.filter((format) => supported.includes(format)) });
@@ -359,6 +388,8 @@ async function startCameraScanner() {
 function stopCameraScanner() {
   if (cameraScanFrame) cancelAnimationFrame(cameraScanFrame);
   cameraScanFrame = null;
+  cameraReaderControls?.stop?.();
+  cameraReaderControls = null;
   cameraStream?.getTracks().forEach((track) => track.stop());
   cameraStream = null;
   const panel = document.querySelector('#camera-panel');
@@ -376,9 +407,10 @@ async function loadAttendance() {
     emptyState.dataset.loaded = 'true';
     emptyState.className = 'attendance-workspace';
     emptyState.innerHTML = `<div class="attendance-toolbar mobile-attendance-heading"><div><p class="institution-label">FACDEF · UNT</p><h2>Tomar asistencia</h2><p class="muted">Vista operativa del docente</p></div><div class="course-picker"><strong>Seleccioná una cátedra</strong><div id="course-buttons" class="course-buttons">${courses.map((course) => `<button class="course-button" type="button" data-course-id="${course.id}">${course.subject}<small>${course.name} · ${course.year_level}</small></button>`).join('')}</div><select id="course-select" class="course-select-hidden" aria-hidden="true"><option value="">Seleccionar cátedra</option>${courses.map((course) => `<option value="${course.id}">${course.subject} · ${course.name}</option>`).join('')}</select></div></div><div class="course-context mobile-course-card" id="course-context">Elegí una cátedra para comenzar</div>`;
-    emptyState.querySelector('#course-context').insertAdjacentHTML('afterend', '<div class="session-start-action"><button class="primary-button" id="start-session" type="button">Iniciar nueva toma</button></div><div class="session-setup hidden" id="session-setup"><div><strong>Configuración opcional</strong><small>Podés modificar la cantidad de módulos antes de comenzar.</small></div><label for="session-modules">Módulos a registrar<select id="session-modules"><option value="1" selected>1 módulo</option><option value="2">2 módulos</option></select></label></div><div class="session-tools hidden" id="session-tools"><div class="reader-field"><label for="reader-input">Escanear o ingresar código</label><div class="reader-input-shell"><span>⌗</span><input id="reader-input" placeholder="Escaneá 001 o escribí el número" autocomplete="off" /><span>⌨</span></div><small>El lector envía Enter automáticamente. Para probar manualmente: 001 + Enter.</small></div></div><div id="student-preview"></div><div class="session-actions"><button class="secondary-button hidden" id="finish-session" type="button">Finalizar toma inicial</button><button class="secondary-button hidden" id="reopen-session" type="button">Reabrir toma inicial</button><button class="secondary-button hidden" id="normalize-session" type="button">Registrar todos como 1 módulo</button></div><div class="session-topic-editor hidden" id="session-topic-editor"><label for="session-topic">Tema de la clase</label><div class="topic-entry-row"><input id="session-topic" placeholder="Escribí un tema propio" /><button class="secondary-button" id="select-program-topic" type="button">Seleccionar del programa</button><button class="primary-button" id="save-session-topic" type="button">Guardar tema</button></div><div class="program-topic-picker hidden" id="program-topic-picker"><select id="program-unit-select"></select><input id="program-topic-search" placeholder="Buscar contenidos dentro de la unidad" /><div id="program-topic-options" class="program-topic-options"></div><button class="secondary-button" id="use-program-topic" type="button">Agregar contenidos seleccionados</button></div><div id="session-topic-tags" class="topic-tags"></div><small>Podés agregar varios contenidos y quedan registrados como etiquetas.</small></div><div class="attendance-log"><div class="attendance-log-toolbar"><strong>Alumnos registrados</strong><div class="attendance-filters"><label>Estado<select id="student-filter"><option value="all">Todos</option><option value="present">Presentes</option><option value="late">Tardanzas</option><option value="early-exit">Retiros anticipados</option><option value="absent">Ausentes</option><option value="excused">Justificados</option><option value="pending">Pendientes</option></select></label><label>Ordenar<select id="student-sort"><option value="recent">Más reciente</option><option value="oldest">Más antiguo</option><option value="name-asc">Nombre A–Z</option><option value="name-desc">Nombre Z–A</option><option value="record-asc">Número de libreta</option></select></label><label>Estado primero<select id="student-filter-order"><option value="selected-first">Seleccionado primero</option><option value="selected-last">Seleccionado último</option></select></label></div></div><div class="attendance-message" id="attendance-message">${courses.length ? "Elegí un curso para comenzar." : "Todavía no hay cursos cargados en la base de datos."}</div><div class="attendance-table-wrap" id="attendance-table-wrap"></div></div>');
+    emptyState.querySelector('#course-context').insertAdjacentHTML('afterend', '<div class="session-start-action"><button class="primary-button" id="start-session" type="button">Iniciar nueva toma</button></div><div class="session-setup hidden" id="session-setup"><div><strong>Configuración opcional</strong><small>Podés modificar la cantidad de módulos antes de comenzar.</small></div><label for="session-modules">Módulos a registrar<select id="session-modules"><option value="1" selected>1 módulo</option><option value="2">2 módulos</option></select></label></div><div class="session-tools hidden" id="session-tools"><div class="reader-field"><label for="reader-input">Escanear o ingresar código</label><div class="reader-input-shell"><span>⌗</span><input id="reader-input" placeholder="Escaneá 001 o escribí el número" autocomplete="off" /><span>⌨</span></div><small>El lector envía Enter automáticamente. Para probar manualmente: 001 + Enter.</small></div></div><div id="student-preview"></div><div class="session-actions"><button class="secondary-button hidden" id="finish-session" type="button">Finalizar toma inicial</button><button class="secondary-button hidden" id="reopen-session" type="button">Reabrir toma inicial</button><button class="secondary-button hidden" id="normalize-session" type="button">Registrar todos como 1 módulo</button></div><div class="session-topic-editor hidden" id="session-topic-editor"><label for="session-topic">Tema de la clase</label><div class="topic-entry-row"><input id="session-topic" placeholder="Escribí un tema o buscá un contenido" /><button class="secondary-button" id="select-program-topic" type="button">Seleccionar del programa</button><button class="primary-button" id="save-session-topic" type="button">Guardar tema</button></div><div class="program-topic-picker hidden" id="program-topic-picker"><div id="program-unit-buttons" class="program-unit-buttons"></div><div id="program-topic-options" class="program-topic-options"></div><button class="secondary-button" id="use-program-topic" type="button">Agregar contenidos seleccionados</button></div><div id="session-topic-tags" class="topic-tags"></div><small>Podés agregar varios contenidos y quedan registrados como etiquetas.</small></div><div class="attendance-log"><div class="attendance-log-toolbar"><strong>Alumnos registrados</strong><button class="secondary-button" id="open-student-search" type="button">Buscar</button></div><div class="attendance-message" id="attendance-message">${courses.length ? "Elegí un curso para comenzar." : "Todavía no hay cursos cargados en la base de datos."}</div><div class="attendance-table-wrap" id="attendance-table-wrap"></div></div>');
     emptyState.querySelector('#session-setup').insertAdjacentHTML('afterend', '<div class="session-materials-editor hidden" id="session-materials-editor"><div class="materials-heading"><strong>Materiales de la clase</strong><small>Seleccioná archivos existentes o cargá uno nuevo. No se duplican.</small></div><div id="session-material-options" class="material-options"></div><div class="material-upload-row"><input id="new-material-title" placeholder="Título del archivo" /><input id="new-material-file" type="file" /><button class="secondary-button" id="upload-material" type="button">Cargar archivo</button></div></div><div class="academic-rules-card hidden" id="academic-rules-card"></div>');
     enhanceAttendanceControls();
+    document.querySelector('#attendance-message').textContent = courses.length ? 'Elegí un curso para comenzar.' : 'Todavía no hay cursos cargados en la base de datos.';
     const select = document.querySelector('#course-select');
     select.addEventListener('change', () => {
       const course = courses.find((item) => item.id === Number(select.value));
@@ -413,12 +445,8 @@ async function loadAttendance() {
     document.querySelector('#select-program-topic').addEventListener('click', () => document.querySelector('#program-topic-picker').classList.toggle('hidden'));
     document.querySelector('#program-unit-buttons')?.addEventListener('click', () => renderProgramTopicOptions());
     document.querySelector('#use-program-topic').addEventListener('click', () => addSelectedProgramTopics());
-    document.querySelector('#program-topic-search').addEventListener('input', () => renderProgramTopicOptions());
     document.querySelector('#reopen-session')?.addEventListener('click', () => reopenSession());
     document.querySelector('#upload-material').addEventListener('click', () => uploadMaterial());
-    document.querySelector('#student-sort').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
-    document.querySelector('#student-filter').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
-    document.querySelector('#student-filter-order').addEventListener('change', () => renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents));
     document.querySelector('#reader-input').addEventListener('input', (event) => renderReaderSuggestions(event.target.value));
     document.querySelector('#reader-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); document.querySelector('#reader-suggestions')?.classList.add('hidden'); processStudentEntry(); } });
   } catch (error) {
@@ -510,25 +538,19 @@ function renderAttendanceRows(students) {
     return;
   }
   message.textContent = `${students.length} alumno${students.length === 1 ? '' : 's'} en esta toma.`;
-  const sortMode = document.querySelector('#student-sort')?.value || 'recent';
-  const filterMode = document.querySelector('#student-filter')?.value || 'all';
-  const filterOrder = document.querySelector('#student-filter-order')?.value || 'selected-first';
   const getCurrent = (student) => sessionDrafts.get(student.id) || attendanceRecords.find((record) => record.course_id === activeCourseId && record.student_id === student.id);
   const getState = (student) => { const current = getCurrent(student); return current?.earlyExit ? 'early-exit' : current?.status || 'pending'; };
   const searchTerm = document.querySelector('#student-search')?.value.trim().toLowerCase() || '';
-  const filteredStudents = students.filter((student) => (filterMode === 'all' || getState(student) === filterMode) && (!searchTerm || `${student.full_name} ${student.email} ${student.student_code || ''}`.toLowerCase().includes(searchTerm)));
+  const filteredStudents = students.filter((student) => !searchTerm || `${student.full_name} ${student.email} ${student.student_code || ''}`.toLowerCase().includes(searchTerm));
   const orderedStudents = [...filteredStudents].sort((left, right) => {
-    const leftState = getState(left); const rightState = getState(right);
-    if (filterMode !== 'all' && leftState !== rightState) return filterOrder === 'selected-last' ? (leftState === filterMode ? 1 : -1) : (leftState === filterMode ? -1 : 1);
     const leftCode = Number(left.email?.match(/alumno(\d+)@/i)?.[1] || left.id);
     const rightCode = Number(right.email?.match(/alumno(\d+)@/i)?.[1] || right.id);
-    if (sortMode === 'name-asc') return left.full_name.localeCompare(right.full_name, 'es');
-    if (sortMode === 'name-desc') return right.full_name.localeCompare(left.full_name, 'es');
-    if (sortMode === 'status-asc' || sortMode === 'status-desc') { const leftLabel = getState(left); const rightLabel = getState(right); const result = leftLabel.localeCompare(rightLabel, 'es'); return sortMode === 'status-desc' ? -result : result; }
-    if (sortMode === 'record-asc') return leftCode - rightCode;
+    if (attendanceTableSort.kind === 'name') { const result = left.full_name.localeCompare(right.full_name, 'es'); return attendanceTableSort.direction === 'asc' ? result : -result; }
+    if (attendanceTableSort.kind === 'status') { const result = getState(left).localeCompare(getState(right), 'es'); return attendanceTableSort.direction === 'asc' ? result : -result; }
+    if (attendanceTableSort.kind === 'record') return leftCode - rightCode;
     const leftIndex = sessionStudents.findIndex((student) => student.id === left.id);
     const rightIndex = sessionStudents.findIndex((student) => student.id === right.id);
-    return sortMode === 'oldest' ? leftIndex - rightIndex : rightIndex - leftIndex;
+    return attendanceTableSort.direction === 'asc' ? leftIndex - rightIndex : rightIndex - leftIndex;
   });
   table.innerHTML = `<table class="attendance-table"><thead><tr><th>Alumno</th><th>Estado</th><th>Módulos</th><th>Observación</th><th></th></tr></thead><tbody>${orderedStudents.map((student) => { const current = getCurrent(student); const statusLabels = { present: 'Presente', absent: 'Ausente', late: 'Tarde', excused: 'Justificada' }; const status = current?.earlyExit ? 'Retiro anticipado' : statusLabels[current?.status] || 'Pendiente'; const statusClass = current?.earlyExit ? 'early-exit' : current?.status || 'pending'; return `<tr data-student="${student.id}"><td><div class="student-cell"><span class="student-avatar">${initials(student.full_name)}</span><span><strong>${student.full_name}</strong><small>${student.email || ''}</small></span></div></td><td><span class="row-status ${statusClass}">${status}</span></td><td>${current?.computedModules ?? '—'}</td><td>${current?.notes || '—'}</td><td><button class="edit-attendance" type="button">Editar</button></td></tr>`; }).join('')}</tbody></table>`;
   table.querySelectorAll('.edit-attendance').forEach((button) => button.addEventListener('click', () => editRegisteredStudent(Number(button.closest('tr').dataset.student))));
@@ -538,10 +560,8 @@ function renderAttendanceRows(students) {
 }
 
 function toggleTableSort(kind) {
-  const select = document.querySelector('#student-sort');
-  if (!select) return;
-  if (kind === 'name') select.value = select.value === 'name-asc' ? 'name-desc' : 'name-asc';
-  else select.value = select.value === 'status-asc' ? 'status-desc' : 'status-asc';
+  if (attendanceTableSort.kind === kind) attendanceTableSort.direction = attendanceTableSort.direction === 'asc' ? 'desc' : 'asc';
+  else attendanceTableSort = { kind, direction: 'asc' };
   renderAttendanceRows(newAttendanceSession ? sessionStudents : attendanceStudents);
 }
 
@@ -882,6 +902,18 @@ function cancelPendingStudent() {
 
 async function finishSession() {
   if (pendingStudent && !(await savePendingStudent())) return;
+  const registeredIds = new Set(sessionStudents.map((student) => student.id));
+  for (const student of attendanceStudents) {
+    if (registeredIds.has(student.id)) continue;
+    sessionDrafts.set(student.id, { status: 'absent', computedModules: 0, notes: 'No registrado en la toma inicial' });
+    if (attendanceSessionId) {
+      const eventSaved = await recordSessionEvent(student.id, 'absence', { physicalStatus: 'absent', computedModules: 0, notes: 'No registrado en la toma inicial' });
+      if (!eventSaved) return;
+    }
+    try {
+      await apiFetch('/attendance', { method: 'POST', body: JSON.stringify({ courseId: activeCourseId, studentId: student.id, status: 'absent', notes: 'No registrado en la toma inicial' }) });
+    } catch (error) { showToast(error.message); return; }
+  }
   if (attendanceSessionId) {
     const statusSaved = await apiFetch(`/attendance-sessions/${attendanceSessionId}/status`, {
       method: 'POST',
@@ -902,6 +934,7 @@ async function finishSession() {
   document.querySelector('#start-session').textContent = 'Iniciar nueva toma';
   document.querySelector('#session-tools').classList.remove('hidden');
   document.querySelector('#student-preview').innerHTML = '<div class="attendance-message">Toma finalizada y guardada. El lector sigue abierto para gestionar una posible salida anticipada.</div>';
+  renderAttendanceRows(attendanceStudents);
   showToast('Toma de asistencia guardada correctamente.');
 }
 

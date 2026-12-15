@@ -10,6 +10,7 @@
     "start:api": "node backend/server.js"
   },
   "dependencies": {
+    "@zxing/browser": "^0.1.5",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

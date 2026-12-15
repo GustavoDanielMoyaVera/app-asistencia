@@ -152,11 +152,13 @@
 .reader-suggestions button { display: flex; justify-content: space-between; gap: 10px; border: 0; border-radius: 5px; padding: 7px 9px; background: #f7f7fc; color: #20235c; text-align: left; cursor: pointer; font: 11px Inter; }
 .reader-suggestions button:hover { background: #e7e7fa; }
 .reader-suggestions small { color: #70739a; }
-.camera-button { border: 1px solid #4043a4; border-radius: 7px; padding: 7px 9px; background: #fff; color: #4043a4; font: 700 10px Inter; cursor: pointer; white-space: nowrap; }
-.camera-panel { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 9px; border-radius: 10px; background: #20235c; color: #fff; }
-.camera-panel video { width: min(220px, 42vw); height: 130px; border-radius: 7px; object-fit: cover; background: #111; }
+.camera-button { flex: 0 0 auto; border: 0; border-right: 1px solid #d9daf0; background: transparent; color: #4043a4; padding: 8px 12px 8px 4px; font: 700 12px Inter; cursor: pointer; white-space: nowrap; }
+.camera-button.active { color: #dc2317; }
+.camera-panel { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; border-radius: 10px; background: #20235c; color: #fff; padding: 5px 8px; }
+.camera-panel video { width: 116px; height: 62px; flex: 0 0 116px; border-radius: 7px; object-fit: cover; background: #111; }
 .camera-panel > div { display: grid; gap: 8px; }
 .camera-panel small { color: #e1e1ff; line-height: 1.35; }
+.camera-input-hidden,.camera-keyboard-hidden { display: none !important; }
 .history-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid #f0f0f6; padding: 10px 0; }
 .history-row > div { display: grid; gap: 4px; }
 .history-row strong { color: #20235c; font-size: 11px; }

@@ -59,7 +59,7 @@ function renderProgramTopicOptions() {
   if (!container) return;
   const topics = (courseProgram.topics || []).filter((item) => (query ? true : (!unit || Number(item.unit_number) === unit)) && (!query || item.title.toLowerCase().includes(query)));
   const selectedIds = new Set(sessionTopics.map((topic) => Number(topic.programTopicId)).filter(Boolean));
-  container.innerHTML = topics.length ? topics.map((item) => { const selected = selectedIds.has(Number(item.id)) || sessionTopics.some((topic) => (topic.title || topic).toLowerCase() === item.title.toLowerCase()); return `<button type="button" class="program-topic-option${selected ? ' selected' : ''}" data-topic-id="${item.id}" data-title="${item.title}"><span class="program-topic-check">${selected ? '✓' : ''}</span><span><strong>${item.title}</strong><small>${item.unit_title || `Unidad ${item.unit_number}`}</small></span></button>`; }).join('') : '<small class="program-topics-empty">No hay contenidos que coincidan.</small>';
+  container.innerHTML = topics.length ? topics.map((item) => { const selected = selectedIds.has(Number(item.id)) || sessionTopics.some((topic) => (topic.title || topic).toLowerCase() === item.title.toLowerCase()); return `<button type="button" class="program-topic-option${selected ? ' selected' : ''}" data-topic-id="${item.id}" data-title="${item.title}"><span class="program-topic-check">${selected ? '✓' : ''}</span><span><strong>${item.title}</strong></span></button>`; }).join('') : '<small class="program-topics-empty">No hay contenidos que coincidan.</small>';
 }
 
 function renderSessionTopics() {
@@ -280,16 +280,18 @@ function enhanceAttendanceControls() {
   if (shell && !document.querySelector('#open-camera')) {
     const camera = document.createElement('button');
     camera.type = 'button'; camera.id = 'open-camera'; camera.className = 'camera-button'; camera.textContent = '◉ Cámara';
-    shell.insertBefore(camera, shell.lastElementChild);
+    shell.insertBefore(camera, shell.firstElementChild);
     const suggestions = document.createElement('div');
     suggestions.id = 'reader-suggestions'; suggestions.className = 'reader-suggestions hidden';
     shell.parentElement.insertBefore(suggestions, shell.nextElementSibling);
     const panel = document.createElement('div');
     panel.id = 'camera-panel'; panel.className = 'camera-panel hidden';
-    panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline></video><div><strong>Apuntá al QR o código de barras</strong><small id="camera-status">La cámara queda visible junto con la zona de escaneo.</small><button class="secondary-button" id="close-camera" type="button">Cerrar cámara</button></div>';
-    shell.parentElement.insertBefore(panel, suggestions.nextElementSibling);
-    camera.addEventListener('click', startCameraScanner);
-    panel.querySelector('#close-camera').addEventListener('click', stopCameraScanner);
+    panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline></video><div><strong>Apuntá al QR o código de barras</strong><small id="camera-status">La cámara queda visible junto con la ficha del alumno.</small></div>';
+    shell.insertBefore(panel, shell.querySelector('input'));
+    camera.addEventListener('click', () => {
+      if (panel.classList.contains('hidden')) startCameraScanner();
+      else stopCameraScanner();
+    });
   }
   const unitButtons = document.querySelector('#program-unit-buttons');
   if (unitButtons && !unitButtons.dataset.bound) {
@@ -332,6 +334,26 @@ let cameraReaderControls = null;
 let cameraReadBlockedUntil = 0;
 let cameraLastRead = '';
 
+function playAttendanceTone(type = 'success') {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    const context = new AudioContextClass();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = type === 'duplicate' ? 'square' : 'sine';
+    oscillator.frequency.setValueAtTime(type === 'duplicate' ? 180 : 880, context.currentTime);
+    if (type !== 'duplicate') oscillator.frequency.linearRampToValueAtTime(1180, context.currentTime + 0.09);
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + (type === 'duplicate' ? 0.18 : 0.14));
+    oscillator.connect(gain).connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + (type === 'duplicate' ? 0.18 : 0.14));
+    oscillator.addEventListener('ended', () => context.close());
+  } catch { /* El sonido es opcional y no debe interrumpir la toma. */ }
+}
+
 function handleCameraRead(rawValue) {
   const raw = String(rawValue || '').trim();
   if (!raw) return;
@@ -368,11 +390,19 @@ async function startCameraScanner() {
   if (!panel || !video) return;
   try {
     panel.classList.remove('hidden');
+    document.querySelector('#reader-input')?.classList.add('camera-input-hidden');
+    document.querySelector('.reader-input-shell > span:last-child')?.classList.add('camera-keyboard-hidden');
+    document.querySelector('#open-camera')?.classList.add('active');
     const status = panel.querySelector('#camera-status');
     if (!('BarcodeDetector' in window)) {
       if (status) status.textContent = 'Cámara activa. Preparando lector QR y de barras…';
       const zxing = await loadCameraReader();
-      const reader = new zxing.BrowserMultiFormatReader();
+      const formats = ['QR_CODE', 'CODE_128', 'CODE_39', 'EAN_13', 'EAN_8', 'UPC_A', 'UPC_E']
+        .map((name) => zxing.BarcodeFormat?.[name])
+        .filter(Boolean);
+      const hints = new Map();
+      if (formats.length && zxing.DecodeHintType?.POSSIBLE_FORMATS !== undefined) hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS, formats);
+      const reader = new zxing.BrowserMultiFormatReader(hints);
       cameraReaderControls = await reader.decodeFromConstraints({
         video: { facingMode: { ideal: 'environment' } },
         audio: false
@@ -417,6 +447,9 @@ function stopCameraScanner() {
   const video = document.querySelector('#camera-preview');
   if (video) video.srcObject = null;
   panel?.classList.add('hidden');
+  document.querySelector('#reader-input')?.classList.remove('camera-input-hidden');
+  document.querySelector('.reader-input-shell > span:last-child')?.classList.remove('camera-keyboard-hidden');
+  document.querySelector('#open-camera')?.classList.remove('active');
 }
 
 async function loadAttendance() {
@@ -706,6 +739,7 @@ async function processStudentEntry() {
   if (!selected) { showToast('No encontré ese alumno. Probá con 001 o el nombre completo.'); input.select(); return; }
   if (pendingStudent && pendingStudent.id !== selected.id && !(await savePendingStudent())) return;
   if (sessionStudents.some((student) => student.id === selected.id)) {
+    playAttendanceTone('duplicate');
     void recordSessionEvent(selected.id, 'duplicate_scan');
     showDuplicateOptions(selected);
     input.value = '';
@@ -717,6 +751,7 @@ async function processStudentEntry() {
   sessionDrafts.set(selected.id, { status: sessionClosed ? 'late' : 'present', computedModules: sessionModuleCount, notes: null });
   renderAttendanceRows(sessionStudents);
   renderStudentPreview(selected, sessionClosed ? 'late' : 'present', sessionModuleCount);
+  playAttendanceTone('success');
   scrollToAttendanceArea();
   input.value = '';
   input.focus();

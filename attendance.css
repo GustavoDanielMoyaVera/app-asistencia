@@ -44,7 +44,8 @@
 .student-preview.state-present { border-color: #b9dec1; border-left-color: #398f57; background: #f5fbf6; }
 .student-preview.state-late { border-color: #f0d2a8; border-left-color: #d97706; background: #fff9ef; }
 .student-preview.state-absent, .student-preview.state-excused { border-color: #e8c0bc; border-left-color: #dc2317; background: #fff5f3; }
-.preview-photo { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; background: #e7e7fa; color: #4043a4; font-size: 18px; font-weight: 800; }
+.preview-photo { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; background: #e7e7fa; color: #4043a4; font-size: 18px; font-weight: 800; overflow: hidden; }
+.preview-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .preview-info h3 { margin: 3px 0 4px; font-size: 16px; color: #20235c; }
 .preview-info p { margin: 0 0 7px; color: #8a8caf; font-size: 11px; }
 .preview-info strong { color: #398f57; font-size: 11px; }

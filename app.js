@@ -403,7 +403,9 @@ async function startCameraScanner() {
     document.querySelector('#open-camera')?.classList.add('hidden');
     document.querySelector('#open-camera')?.classList.add('active');
     const status = panel.querySelector('#camera-status');
-    if (!('BarcodeDetector' in window)) {
+    // ZXing se usa como lector principal porque mantiene el mismo comportamiento
+    // para QR y códigos de barras en Chrome, el navegador integrado y otros entornos.
+    if (true) {
       if (status) status.textContent = 'Cámara activa. Preparando lector QR y de barras…';
       const zxing = await loadCameraReader();
       const formats = ['QR_CODE', 'CODE_128', 'CODE_39', 'EAN_13', 'EAN_8', 'UPC_A', 'UPC_E']
@@ -421,25 +423,6 @@ async function startCameraScanner() {
       if (status) status.textContent = 'Apuntá al QR o código de barras. La ficha del alumno seguirá visible debajo.';
       return;
     }
-    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    video.srcObject = cameraStream;
-    await video.play().catch(() => {});
-    const formats = ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e'];
-    const supported = BarcodeDetector.getSupportedFormats ? await BarcodeDetector.getSupportedFormats() : formats;
-    const availableFormats = formats.filter((format) => supported.includes(format));
-    if (!availableFormats.length) throw new Error('Este navegador no informa formatos de códigos compatibles.');
-    const detector = new BarcodeDetector({ formats: availableFormats });
-    const scan = async () => {
-      if (!cameraStream) return;
-      try {
-        const results = await detector.detect(video);
-        if (results.length && results[0].rawValue) {
-          handleCameraRead(results[0].rawValue);
-        }
-      } catch { /* La cámara continúa intentando leer. */ }
-      cameraScanFrame = requestAnimationFrame(scan);
-    };
-    cameraScanFrame = requestAnimationFrame(scan);
   } catch (error) { stopCameraScanner(); showToast(`No se pudo abrir la cámara: ${error.message}`); }
 }
 
@@ -735,8 +718,10 @@ function renderReaderSuggestions(query) {
   }));
 }
 
-function scrollToAttendanceArea() {
-  document.querySelector('#session-tools')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+function scrollToAttendanceArea(focusPreview = false) {
+  const preview = document.querySelector('#student-preview');
+  const target = focusPreview && preview?.innerHTML.trim() ? preview : document.querySelector('#session-tools');
+  target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 async function processStudentEntry() {
@@ -760,7 +745,7 @@ async function processStudentEntry() {
   renderAttendanceRows(sessionStudents);
   renderStudentPreview(selected, sessionClosed ? 'late' : 'present', sessionModuleCount);
   playAttendanceTone('success');
-  scrollToAttendanceArea();
+  scrollToAttendanceArea(true);
   input.value = '';
   input.focus();
 }
@@ -830,7 +815,7 @@ function showDuplicateOptions(student) {
   article.classList.add('duplicate-warning');
   article.querySelector('.preview-banner').innerHTML = '<span class="preview-banner-icon">×</span><strong>REGISTRO DUPLICADO</strong>';
   article.querySelector('.preview-actions').insertAdjacentHTML('beforebegin', `<div class="duplicate-alert" id="duplicate-alert"><strong>Doble lectura detectada</strong><span>${student.full_name} ya fue cargado en esta toma.</span><div><button class="secondary-button" id="ignore-duplicate" type="button">Omitir</button><button class="cancel-button" id="early-exit" type="button">Registrar salida anticipada</button></div></div>`);
-  scrollToAttendanceArea();
+  scrollToAttendanceArea(true);
   document.querySelector('#ignore-duplicate').addEventListener('click', () => { showToast(`Lectura omitida: ${student.full_name}. No se modificó su asistencia.`, null, 'warning'); renderStudentPreview(student, baseState); document.querySelector('#reader-input').focus(); });
   document.querySelector('#early-exit').addEventListener('click', () => showEarlyExitEditor(student));
 }

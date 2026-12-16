@@ -408,16 +408,20 @@ async function startCameraScanner() {
     if (true) {
       if (status) status.textContent = 'Cámara activa. Preparando lector QR y de barras…';
       const zxing = await loadCameraReader();
-      const formats = ['QR_CODE', 'CODE_128', 'CODE_39', 'EAN_13', 'EAN_8', 'UPC_A', 'UPC_E']
-        .map((name) => zxing.BarcodeFormat?.[name])
-        .filter(Boolean);
       const hints = new Map();
-      if (formats.length && zxing.DecodeHintType?.POSSIBLE_FORMATS !== undefined) hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS, formats);
+      // No limitamos los formatos: algunos carnets pueden traer QR y otros barras.
+      // TRY_HARDER mejora la lectura desde la pantalla de un celular o con poca luz.
+      if (zxing.DecodeHintType?.TRY_HARDER !== undefined) hints.set(zxing.DecodeHintType.TRY_HARDER, true);
       if (!zxing.BrowserMultiFormatReader) throw new Error('El lector QR y de barras no está disponible.');
       const reader = new zxing.BrowserMultiFormatReader(hints);
-      reader.timeBetweenDecodingAttempts = 100;
+      reader.timeBetweenDecodingAttempts = 120;
       cameraReaderControls = await reader.decodeFromConstraints({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          focusMode: { ideal: 'continuous' }
+        },
         audio: false
       }, video, (result) => {
         if (result?.getText()) handleCameraRead(result.getText());

@@ -349,18 +349,24 @@ function playAttendanceTone(type = 'success') {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
     const context = new AudioContextClass();
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.type = type === 'duplicate' ? 'square' : 'sine';
-    oscillator.frequency.setValueAtTime(type === 'duplicate' ? 180 : 880, context.currentTime);
-    if (type !== 'duplicate') oscillator.frequency.linearRampToValueAtTime(1180, context.currentTime + 0.09);
-    gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + (type === 'duplicate' ? 0.18 : 0.14));
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + (type === 'duplicate' ? 0.18 : 0.14));
-    oscillator.addEventListener('ended', () => context.close());
+    const isError = type === 'duplicate';
+    const notes = isError
+      ? [{ frequency: 360, start: 0, duration: 0.12 }, { frequency: 220, start: 0.12, duration: 0.2 }]
+      : [{ frequency: 740, start: 0, duration: 0.1 }, { frequency: 988, start: 0.1, duration: 0.16 }];
+    notes.forEach(({ frequency, start, duration }) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const when = context.currentTime + start;
+      oscillator.type = isError ? 'square' : 'triangle';
+      oscillator.frequency.setValueAtTime(frequency, when);
+      gain.gain.setValueAtTime(0.0001, when);
+      gain.gain.exponentialRampToValueAtTime(isError ? 0.18 : 0.16, when + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start(when);
+      oscillator.stop(when + duration);
+    });
+    window.setTimeout(() => context.close(), isError ? 420 : 380);
   } catch { /* El sonido es opcional y no debe interrumpir la toma. */ }
 }
 

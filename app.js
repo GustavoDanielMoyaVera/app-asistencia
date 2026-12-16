@@ -289,6 +289,10 @@ function enhanceAttendanceControls() {
     const camera = document.createElement('button');
     camera.type = 'button'; camera.id = 'open-camera'; camera.className = 'camera-button'; camera.textContent = '◉ Cámara';
     shell.insertBefore(camera, shell.firstElementChild);
+    // Quitamos solamente el icono decorativo original antes de envolver el
+    // teclado y el mute. Si se hace después, se elimina accidentalmente el
+    // propio icono del teclado porque también es un <span>.
+    shell.querySelector('span')?.remove();
     const keyboardIcon = shell.querySelector('span');
     if (keyboardIcon) {
       keyboardIcon.className = 'reader-keyboard-icon';
@@ -321,10 +325,9 @@ function enhanceAttendanceControls() {
     const panel = document.createElement('div');
     panel.id = 'camera-panel'; panel.className = 'camera-panel hidden';
     panel.innerHTML = '<video id="camera-preview" autoplay muted playsinline aria-label="Cámara activa. Tocá para apagarla"></video><span class="camera-live-badge" aria-label="Cámara activa">◉</span>';
-    shell.querySelector('span')?.remove();
     shell.insertBefore(panel, camera);
     camera.addEventListener('click', () => {
-      if (panel.classList.contains('hidden')) startCameraScanner();
+      if (panel.classList.contains('hidden')) { prepareAttendanceAudio(); startCameraScanner(); }
       else stopCameraScanner();
     });
     panel.addEventListener('click', stopCameraScanner);
@@ -368,16 +371,28 @@ let cameraStream = null;
 let cameraScanFrame = null;
 let nativeCameraScanFrame = null;
 let cameraReaderControls = null;
-let cameraReadBlockedUntil = 0;
 let cameraLastRead = '';
+let cameraLastReadAt = 0;
+let cameraEntryQueue = Promise.resolve();
 let attendanceSoundMuted = false;
+let attendanceAudioContext = null;
+
+function prepareAttendanceAudio() {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    attendanceAudioContext ||= new AudioContextClass();
+    attendanceAudioContext.resume?.();
+  } catch { /* Algunos dispositivos no exponen Web Audio. */ }
+}
 
 function playAttendanceTone(type = 'success') {
   try {
     if (attendanceSoundMuted) return;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
-    const context = new AudioContextClass();
+    const context = attendanceAudioContext || new AudioContextClass();
+    attendanceAudioContext = context;
     context.resume?.();
     const isError = type === 'duplicate';
     const notes = isError
@@ -396,7 +411,6 @@ function playAttendanceTone(type = 'success') {
       oscillator.start(when);
       oscillator.stop(when + duration);
     });
-    window.setTimeout(() => context.close(), isError ? 420 : 380);
   } catch { /* El sonido es opcional y no debe interrumpir la toma. */ }
 }
 
@@ -404,19 +418,23 @@ function handleCameraRead(rawValue) {
   const raw = String(rawValue || '').trim();
   if (!raw) return;
   const now = Date.now();
-  if (now < cameraReadBlockedUntil) return;
   const numericValue = raw.replace(/[^0-9]/g, '');
   const value = numericValue && numericValue.length <= 6 ? numericValue.padStart(3, '0') : raw;
-  if (value === cameraLastRead && now < cameraReadBlockedUntil) return;
+  // El retardo se aplica solamente al mismo código. Los códigos distintos
+  // deben poder entrar seguidos, incluso mientras la cámara sigue activa.
+  if (value === cameraLastRead && now - cameraLastReadAt < 2000) return;
   cameraLastRead = value;
-  cameraReadBlockedUntil = now + 2000;
+  cameraLastReadAt = now;
   const input = document.querySelector('#reader-input');
   if (!input) return;
-  input.value = value;
-  const status = document.querySelector('#camera-status');
-  if (status) status.textContent = `Código ${value} leído. Podés presentar el siguiente después de 2 segundos.`;
-  processStudentEntry();
-  window.setTimeout(() => { cameraReadBlockedUntil = 0; }, 2000);
+  cameraEntryQueue = cameraEntryQueue
+    .then(async () => {
+      input.value = value;
+      const status = document.querySelector('#camera-status');
+      if (status) status.textContent = `Código ${value} leído. Podés presentar el siguiente.`;
+      await processStudentEntry();
+    })
+    .catch(() => { /* La validación visible de la toma informa el error. */ });
 }
 
 function loadCameraReader() {
@@ -493,8 +511,9 @@ function stopCameraScanner() {
   nativeCameraScanFrame = null;
   cameraReaderControls?.stop?.();
   cameraReaderControls = null;
-  cameraReadBlockedUntil = 0;
   cameraLastRead = '';
+  cameraLastReadAt = 0;
+  cameraEntryQueue = Promise.resolve();
   cameraStream?.getTracks().forEach((track) => track.stop());
   cameraStream = null;
   const panel = document.querySelector('#camera-panel');
@@ -555,7 +574,7 @@ async function loadAttendance() {
     document.querySelector('#reopen-session')?.addEventListener('click', () => reopenSession());
     document.querySelector('#upload-material').addEventListener('click', () => uploadMaterial());
     document.querySelector('#reader-input').addEventListener('input', (event) => renderReaderSuggestions(event.target.value));
-    document.querySelector('#reader-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); document.querySelector('#reader-suggestions')?.classList.add('hidden'); processStudentEntry(); } });
+    document.querySelector('#reader-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); prepareAttendanceAudio(); document.querySelector('#reader-suggestions')?.classList.add('hidden'); processStudentEntry(); } });
   } catch (error) {
     emptyState.innerHTML = `<div class="empty-icon">!</div><h2>No se pudo cargar la asistencia</h2><p>${error.message}. Iniciá sesión y asegurate de que el backend esté activo.</p>`;
   }

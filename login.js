@@ -1,5 +1,15 @@
 const form = document.querySelector('#login-form');
 const errorBox = document.querySelector('#login-error');
+const passwordInput = document.querySelector('#login-password');
+const passwordToggle = document.querySelector('#toggle-password');
+
+passwordToggle?.addEventListener('click', () => {
+  const visible = passwordInput.type === 'text';
+  passwordInput.type = visible ? 'password' : 'text';
+  passwordToggle.textContent = visible ? '◉' : '◌';
+  passwordToggle.setAttribute('aria-label', visible ? 'Mostrar contraseña' : 'Ocultar contraseña');
+  passwordToggle.title = visible ? 'Mostrar contraseña' : 'Ocultar contraseña';
+});
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();

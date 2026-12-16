@@ -196,3 +196,47 @@
 .program-topic-check { display: none; }
 .attendance-log-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .attendance-log-toolbar > strong { margin-right: auto; }
+
+/* Ajuste responsive de la toma: la zona de escaneo y la ficha siempre quedan
+   utilizables en PC, tablet y celular sin desbordar horizontalmente. */
+@media (max-width: 900px) {
+  .attendance-workspace { padding: 20px; }
+  .mobile-attendance-heading { margin: -20px -20px 16px; }
+  .reader-input-shell { gap: 9px; padding: 7px 10px; }
+  .reader-input-shell input { min-width: 0; font-size: 16px !important; }
+  .camera-button { padding: 9px 10px; }
+  .camera-panel, .reader-input-shell .camera-panel { flex-basis: 132px; width: 132px; height: 74px; }
+  .camera-panel video { width: 128px; height: 70px; }
+}
+@media (max-width: 620px) {
+  .attendance-workspace { padding: 12px; border-radius: 9px; }
+  .mobile-attendance-heading { margin: -12px -12px 13px; padding: 17px 14px; border-radius: 12px; }
+  .course-buttons { gap: 6px; }
+  .course-button { padding: 10px; font-size: 11px; }
+  .course-picker { width: 100%; }
+  .mobile-course-card { font-size: 16px; line-height: 1.35; }
+  .session-start-action .primary-button, .session-actions button { width: 100%; }
+  .reader-field { width: 100%; }
+  .reader-input-shell { gap: 7px; padding: 6px 8px; border-radius: 12px; }
+  .camera-button { font-size: 11px; padding: 9px 8px; }
+  .camera-panel, .reader-input-shell .camera-panel { flex-basis: 106px; width: 106px; height: 68px; border-radius: 10px; }
+  .camera-panel video { width: 102px; height: 64px; border-radius: 8px; }
+  .reader-input-shell input { flex-basis: 70px; font-size: 16px !important; }
+  .reader-side-controls { gap: 0; }
+  .reader-keyboard-icon { font-size: 22px !important; }
+  .student-preview { margin-top: 10px; }
+  .preview-card-body { padding: 13px; }
+  .preview-identity { align-items: flex-start; }
+  .preview-photo { width: 78px; height: 78px; }
+  .preview-info h3 { font-size: 18px; line-height: 1.15; }
+  .preview-info p { font-size: 12px; }
+  .preview-metrics { gap: 3px; }
+  .preview-metrics small { font-size: 10px; }
+  .preview-metrics strong { font-size: 19px; }
+  .preview-actions { grid-template-columns: 1fr; gap: 7px; }
+  .preview-editor { display: grid; grid-template-columns: 1fr; }
+  .preview-editor input, .preview-editor select { width: 100%; min-width: 0; }
+  .attendance-log-toolbar { flex-direction: row; align-items: center; }
+  .attendance-log-toolbar .student-search { min-width: 0; width: 100%; }
+  .attendance-table-wrap { margin-right: -4px; }
+}

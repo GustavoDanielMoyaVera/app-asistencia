@@ -388,7 +388,7 @@ function playAttendanceTone(type = 'success') {
       oscillator.type = isError ? 'square' : 'triangle';
       oscillator.frequency.setValueAtTime(frequency, when);
       gain.gain.setValueAtTime(0.0001, when);
-      gain.gain.exponentialRampToValueAtTime(isError ? 0.18 : 0.16, when + 0.012);
+      gain.gain.exponentialRampToValueAtTime(isError ? 0.34 : 0.30, when + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
       oscillator.connect(gain).connect(context.destination);
       oscillator.start(when);

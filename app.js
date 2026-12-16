@@ -289,6 +289,32 @@ function enhanceAttendanceControls() {
     const camera = document.createElement('button');
     camera.type = 'button'; camera.id = 'open-camera'; camera.className = 'camera-button'; camera.textContent = '◉ Cámara';
     shell.insertBefore(camera, shell.firstElementChild);
+    const keyboardIcon = shell.querySelector('span');
+    if (keyboardIcon) {
+      keyboardIcon.className = 'reader-keyboard-icon';
+      const soundButton = document.createElement('button');
+      soundButton.type = 'button';
+      soundButton.id = 'toggle-attendance-sound';
+      soundButton.className = 'sound-toggle';
+      soundButton.title = 'Silenciar sonidos';
+      soundButton.setAttribute('aria-label', 'Silenciar sonidos');
+      const updateSoundButton = () => {
+        soundButton.textContent = attendanceSoundMuted ? '🔇' : '🔊';
+        soundButton.title = attendanceSoundMuted ? 'Activar sonidos' : 'Silenciar sonidos';
+        soundButton.setAttribute('aria-label', soundButton.title);
+      };
+      updateSoundButton();
+      soundButton.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        attendanceSoundMuted = !attendanceSoundMuted;
+        updateSoundButton();
+      });
+      const sideControls = document.createElement('div');
+      sideControls.className = 'reader-side-controls';
+      keyboardIcon.parentNode.insertBefore(sideControls, keyboardIcon);
+      sideControls.append(soundButton, keyboardIcon);
+    }
     const suggestions = document.createElement('div');
     suggestions.id = 'reader-suggestions'; suggestions.className = 'reader-suggestions hidden';
     shell.parentElement.insertBefore(suggestions, shell.nextElementSibling);
@@ -343,9 +369,11 @@ let cameraScanFrame = null;
 let cameraReaderControls = null;
 let cameraReadBlockedUntil = 0;
 let cameraLastRead = '';
+let attendanceSoundMuted = false;
 
 function playAttendanceTone(type = 'success') {
   try {
+    if (attendanceSoundMuted) return;
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
     const context = new AudioContextClass();

@@ -165,6 +165,10 @@
 .camera-input-hidden,.camera-keyboard-hidden { display: none !important; }
 .reader-input-shell input { min-width: 140px; flex: 1 1 220px; }
 .reader-input-shell .camera-panel { flex: 0 0 150px; }
+.reader-side-controls { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: 0 0 auto; }
+.sound-toggle { border: 0; background: transparent; color: #4043a4; padding: 0; width: 22px; height: 18px; display: grid; place-items: center; font: 13px/1 Arial; cursor: pointer; }
+.sound-toggle:hover { transform: scale(1.12); }
+.reader-keyboard-icon { font-size: 27px !important; color: #4043a4; }
 @keyframes camera-pulse { 50% { opacity: .35; } }
 @media (max-width: 760px) {
   .reader-input-shell input { min-width: 100px; }

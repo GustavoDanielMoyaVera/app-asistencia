@@ -181,14 +181,14 @@
 .program-topic-picker .program-topic-options { display: grid; grid-template-columns: 1fr; max-height: 180px; overflow-y: auto; }
 .program-topic-picker #use-program-topic { display: block; }
 .session-start-action { order: 0 !important; }
-.session-setup { order: 1 !important; }
-.session-topic-editor { order: 2 !important; }
-.session-materials-editor { order: 3 !important; }
-.academic-rules-card { order: 4 !important; }
-.session-tools { order: 5 !important; }
-.student-preview { order: 6 !important; }
-.session-actions { order: 7 !important; }
-.attendance-log { order: 8 !important; }
+.session-actions { order: 1 !important; }
+.session-tools { order: 2 !important; }
+#student-preview { order: 3 !important; }
+.attendance-log { order: 4 !important; }
+.session-setup { order: 5 !important; }
+.session-topic-editor { order: 6 !important; }
+.session-materials-editor { order: 7 !important; }
+.academic-rules-card { order: 8 !important; }
 .program-topic-check { display: none; }
 .attendance-log-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .attendance-log-toolbar > strong { margin-right: auto; }

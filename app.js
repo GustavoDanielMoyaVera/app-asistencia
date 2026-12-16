@@ -262,7 +262,7 @@ function enhanceAttendanceControls() {
   const actions = document.querySelector('.session-actions');
   const log = document.querySelector('.attendance-log');
   if (workspace && setup && start && topic && materials && rules && tools && preview && actions && log) {
-    [start, setup, topic, materials, rules, tools, preview, actions, log].forEach((node) => workspace.appendChild(node));
+    [start, actions, tools, preview, log, setup, topic, materials, rules].forEach((node) => workspace.appendChild(node));
   }
   const logToolbar = document.querySelector('.attendance-log-toolbar');
   if (logToolbar && !document.querySelector('#open-student-search')) {

@@ -366,6 +366,7 @@ function enhanceAttendanceControls() {
 
 let cameraStream = null;
 let cameraScanFrame = null;
+let nativeCameraScanFrame = null;
 let cameraReaderControls = null;
 let cameraReadBlockedUntil = 0;
 let cameraLastRead = '';
@@ -377,6 +378,7 @@ function playAttendanceTone(type = 'success') {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
     const context = new AudioContextClass();
+    context.resume?.();
     const isError = type === 'duplicate';
     const notes = isError
       ? [{ frequency: 360, start: 0, duration: 0.12 }, { frequency: 220, start: 0.12, duration: 0.2 }]
@@ -388,7 +390,7 @@ function playAttendanceTone(type = 'success') {
       oscillator.type = isError ? 'square' : 'triangle';
       oscillator.frequency.setValueAtTime(frequency, when);
       gain.gain.setValueAtTime(0.0001, when);
-      gain.gain.exponentialRampToValueAtTime(isError ? 0.34 : 0.30, when + 0.012);
+      gain.gain.exponentialRampToValueAtTime(isError ? 0.78 : 0.68, when + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, when + duration);
       oscillator.connect(gain).connect(context.destination);
       oscillator.start(when);
@@ -428,6 +430,23 @@ function loadCameraReader() {
   });
 }
 
+function startNativeQrFallback(video) {
+  if (!('BarcodeDetector' in window)) return;
+  try {
+    const detector = new BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+    const scan = async () => {
+      if (video.readyState >= 2) {
+        try {
+          const detected = await detector.detect(video);
+          detected.forEach((item) => { if (item.rawValue) handleCameraRead(item.rawValue); });
+        } catch { /* ZXing continúa como lector principal. */ }
+      }
+      nativeCameraScanFrame = window.requestAnimationFrame(scan);
+    };
+    scan();
+  } catch { /* El navegador puede no admitir BarcodeDetector. */ }
+}
+
 async function startCameraScanner() {
   const panel = document.querySelector('#camera-panel');
   const video = document.querySelector('#camera-preview');
@@ -460,6 +479,7 @@ async function startCameraScanner() {
       }, video, (result) => {
         if (result?.getText()) handleCameraRead(result.getText());
       });
+      startNativeQrFallback(video);
       if (status) status.textContent = 'Apuntá al QR o código de barras. La ficha del alumno seguirá visible debajo.';
       return;
     }
@@ -469,6 +489,8 @@ async function startCameraScanner() {
 function stopCameraScanner() {
   if (cameraScanFrame) cancelAnimationFrame(cameraScanFrame);
   cameraScanFrame = null;
+  if (nativeCameraScanFrame) cancelAnimationFrame(nativeCameraScanFrame);
+  nativeCameraScanFrame = null;
   cameraReaderControls?.stop?.();
   cameraReaderControls = null;
   cameraReadBlockedUntil = 0;

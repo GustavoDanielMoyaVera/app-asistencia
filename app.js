@@ -370,7 +370,7 @@ function handleCameraRead(rawValue) {
   const now = Date.now();
   if (now < cameraReadBlockedUntil) return;
   const numericValue = raw.replace(/[^0-9]/g, '');
-  const value = numericValue && numericValue.length <= 4 ? numericValue.padStart(3, '0') : raw;
+  const value = numericValue && numericValue.length <= 6 ? numericValue.padStart(3, '0') : raw;
   if (value === cameraLastRead && now < cameraReadBlockedUntil) return;
   cameraLastRead = value;
   cameraReadBlockedUntil = now + 2000;
@@ -413,9 +413,11 @@ async function startCameraScanner() {
         .filter(Boolean);
       const hints = new Map();
       if (formats.length && zxing.DecodeHintType?.POSSIBLE_FORMATS !== undefined) hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS, formats);
+      if (!zxing.BrowserMultiFormatReader) throw new Error('El lector QR y de barras no está disponible.');
       const reader = new zxing.BrowserMultiFormatReader(hints);
+      reader.timeBetweenDecodingAttempts = 100;
       cameraReaderControls = await reader.decodeFromConstraints({
-        video: { facingMode: { ideal: 'environment' } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false
       }, video, (result) => {
         if (result?.getText()) handleCameraRead(result.getText());
@@ -718,10 +720,10 @@ function renderReaderSuggestions(query) {
   }));
 }
 
-function scrollToAttendanceArea(focusPreview = false) {
-  const preview = document.querySelector('#student-preview');
-  const target = focusPreview && preview?.innerHTML.trim() ? preview : document.querySelector('#session-tools');
-  target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+function scrollToAttendanceArea() {
+  const target = document.querySelector('#session-tools');
+  if (!target) return;
+  requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 }
 
 async function processStudentEntry() {
@@ -745,9 +747,9 @@ async function processStudentEntry() {
   renderAttendanceRows(sessionStudents);
   renderStudentPreview(selected, sessionClosed ? 'late' : 'present', sessionModuleCount);
   playAttendanceTone('success');
-  scrollToAttendanceArea(true);
   input.value = '';
   input.focus();
+  scrollToAttendanceArea();
 }
 
 function renderStudentPreview(student, defaultStatus = 'present', modules = sessionModuleCount) {
@@ -815,7 +817,7 @@ function showDuplicateOptions(student) {
   article.classList.add('duplicate-warning');
   article.querySelector('.preview-banner').innerHTML = '<span class="preview-banner-icon">×</span><strong>REGISTRO DUPLICADO</strong>';
   article.querySelector('.preview-actions').insertAdjacentHTML('beforebegin', `<div class="duplicate-alert" id="duplicate-alert"><strong>Doble lectura detectada</strong><span>${student.full_name} ya fue cargado en esta toma.</span><div><button class="secondary-button" id="ignore-duplicate" type="button">Omitir</button><button class="cancel-button" id="early-exit" type="button">Registrar salida anticipada</button></div></div>`);
-  scrollToAttendanceArea(true);
+  scrollToAttendanceArea();
   document.querySelector('#ignore-duplicate').addEventListener('click', () => { showToast(`Lectura omitida: ${student.full_name}. No se modificó su asistencia.`, null, 'warning'); renderStudentPreview(student, baseState); document.querySelector('#reader-input').focus(); });
   document.querySelector('#early-exit').addEventListener('click', () => showEarlyExitEditor(student));
 }
